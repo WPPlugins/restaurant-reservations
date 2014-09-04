@@ -3,9 +3,9 @@ Contributors: NateWr
 Author URI: https://github.com/NateWr
 Plugin URL: http://themeofthecrop.com
 Requires at Least: 3.8
-Tested Up To: 3.9.1
+Tested Up To: 4.0
 Tags: restaurant, reservations, bookings, table bookings, restaurant reservation, table reservation
-Stable tag: 1.2.1
+Stable tag: 1.2.2
 License: GPLv2 or later
 Donate link: http://themeofthecrop.com
 
@@ -31,8 +31,8 @@ This plugin is part of a group of plugins for restaurants. Check out the [Food a
 
 There is a short guide to using the plugin in the /docs/ folder. It can be accessed by following the Help link listed under the plugin on the Plugins page in your WordPress admin area. Not sure where that is? One of the [screenshots](http://wordpress.org/plugins/restaurant-reservations/screenshots/) for this plugin will show you where to find it.
 
-= MailChimp addon beta =
-A commercial addon for this plugin is in development that will allow you to subscribe new reservations to your MailChimp mailing list. The plugin is currently in a short beta period before release. I'm offering a free license to anyone who participates. [Learn more](http://themeofthecrop.com/2014/08/18/mailchimp-restaurant-reservations-ready-beta/).
+= Addons =
+[MailChimp for Restaurant Reservations](http://themeofthecrop.com/2014/08/18/mailchimp-restaurant-reservations-ready-beta/?utm_source=Plugin&utm_medium=Plugin%20Description&utm_campaign=Restaurant%20Reservations) - Subscribe emails from new restaurant reservations to your MailChimp mailing list.
 
 = Developers =
 
@@ -58,6 +58,13 @@ This plugin is packed with hooks so you can extend it, customize it and rebrand 
 9. Access a short guide from your Plugins list to help you get started quickly.
 
 == Changelog ==
+
+= 1.2.2 (2014-08-24) =
+* Fix: custom date formats can break date validation for new bookings
+* Add new booking form generation hooks for easier customization
+* Add support for upcoming MailChimp addon
+* Add new addons page
+* Update Simple Admin Pages library to v2.0.a.7
 
 = 1.2.1 (2014-08-01) =
 * Fix: bulk actions below the bookings table don't work
@@ -101,6 +108,9 @@ This plugin is packed with hooks so you can extend it, customize it and rebrand 
 * Initial release
 
 == Upgrade Notice ==
+
+= 1.2.2 =
+This update adds support for a new MailChimp addon that will be released soon. An addons page is now available under the Bookings menu. A bug in which custom date/time formats could cause validation errors has been fixed. New hooks are now in place so that it's easier to customize the form output. 
 
 = 1.2.1 =
 This is a minor maintenance update which fixes a couple of small bugs.
