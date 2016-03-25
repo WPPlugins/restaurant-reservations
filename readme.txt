@@ -3,9 +3,9 @@ Contributors: NateWr
 Author URI: https://github.com/NateWr
 Plugin URL: http://themeofthecrop.com
 Requires at Least: 3.8
-Tested Up To: 4.4.2
+Tested Up To: 4.5
 Tags: restaurant, reservations, bookings, table bookings, restaurant reservation, table reservation
-Stable tag: 1.5.2
+Stable tag: 1.5.3
 License: GPLv2 or later
 Donate link: http://themeofthecrop.com
 
@@ -31,7 +31,7 @@ This plugin is part of a group of plugins for restaurants. Check out the [Food a
 
 = How to use =
 
-There is a short guide to using the plugin in the /docs/ folder. It can be accessed by following the Help link listed under the plugin on the Plugins page in your WordPress admin area. Not sure where that is? The last [screenshot](http://wordpress.org/plugins/restaurant-reservations/screenshots/) for this plugin will show you where to find it.
+Read the [User Guide](http://doc.themeofthecrop.com/plugins/restaurant-reservations/?utm_source=Plugin&utm_medium=Plugin%20Description&utm_campaign=Restaurant%20Reservations) for quicks tips on how to get started taking reservations.
 
 = Addons =
 [Custom Fields for Restaurant Reservations](http://themeofthecrop.com/plugin/custom-fields-restaurant-reservations/?utm_source=Plugin&utm_medium=Plugin%20Description&utm_campaign=Restaurant%20Reservations) - Add custom fields and edit your booking form with ease.
@@ -42,7 +42,9 @@ There is a short guide to using the plugin in the /docs/ folder. It can be acces
 
 = Developers =
 
-This plugin is packed with hooks so you can extend it, customize it and rebrand it as needed. Development takes place on [GitHub](https://github.com/NateWr/restaurant-reservations), so fork it up.
+This plugin is packed with hooks so you can extend it, customize it and rebrand it as needed. Take a look at the [Developer Documentation](http://doc.themeofthecrop.com/plugins/restaurant-reservations/developer/?utm_source=Plugin&utm_medium=Plugin%20Description&utm_campaign=Restaurant%20Reservations).
+
+Development takes place on [GitHub](https://github.com/NateWr/restaurant-reservations), so fork it up.
 
 == Installation ==
 
@@ -87,9 +89,16 @@ Yes, everything in this plugin can be translated using the standard translation 
 
 If you make a translation, please help others out by adding it to the [GitHub repository](https://github.com/NateWr/restaurant-reservations) so that I can distribute it for others.
 
+= I set Early or Late Bookings restrictions, but I scan still book during that time =
+Users with the Administrator and Booking Manager roles are exempt from these restrictions. This is so that they can make last-minute changes to bookings as needed. If you want to test the Early or Late Bookings restrictions, try logging out and testing.
+
 = I want to add a field to the form. Can I do that? =
 
 The addon, [Custom Fields for Restaurant Reservations](http://themeofthecrop.com/plugin/custom-fields-restaurant-reservations/?utm_source=Plugin&utm_medium=Plugin%20Description&utm_campaign=Restaurant%20Reservations), will allow you to add a field or modify some of the existing fields of the booking form. Developers who are comfortable coding up plugins for WordPress can add their own fields using the hooks provided. Developers can find a rough guide to coding a custom field in the answer to [this support request](https://wordpress.org/support/topic/edit-form-label-and-add-input-fields).
+
+= More questions and answers =
+
+Find answers to even more questions in the [FAQ](http://doc.themeofthecrop.com/plugins/restaurant-reservations/user/faq?utm_source=Plugin&utm_medium=Plugin%20Description&utm_campaign=Restaurant%20Reservations).
 
 == Screenshots ==
 
@@ -105,6 +114,14 @@ The addon, [Custom Fields for Restaurant Reservations](http://themeofthecrop.com
 10. Access a short guide from your Plugins list to help you get started quickly.
 
 == Changelog ==
+
+= 1.5.3 (2016-03-25) =
+* Fix: no bookings found when searching by start and end dates that are the same
+* Add: clarify that early/late bookings restrictions don't apply to admins
+* Add: Brazilian and Norwegian translations
+* Update: Dutch translation
+* Update: link to new online documentation
+* Other: Tested for compatibility with WP 4.5
 
 = 1.5.2 (2016-02-29) =
 * Fix: booking managers can not confirm/reject bookings
@@ -262,6 +279,9 @@ The addon, [Custom Fields for Restaurant Reservations](http://themeofthecrop.com
 * Initial release
 
 == Upgrade Notice ==
+
+= 1.5.3 =
+This update fixes a minor bug when searching for bookings by date, updates compatibilty for WP v4.5, and adds links to the new online documentation.
 
 = 1.5.2 =
 This update fixes a bug introduced in the last version which prevented Booking Managers from approving/rejecting reservations.
