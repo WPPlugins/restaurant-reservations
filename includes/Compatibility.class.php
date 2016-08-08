@@ -3,7 +3,8 @@ if ( !defined( 'ABSPATH' ) ) exit;
 
 if ( !class_exists( 'rtbCompatibility' ) ) {
 /**
- * Class to handle backwards compatibilty issues for Restaurant Reservations
+ * Class to handle backwards compatibilty and cross-plugin compatibility issues
+ * for Restaurant Reservations
  *
  * @since 1.3
  */
@@ -108,7 +109,6 @@ class rtbCompatibility {
 
 		return $details;
 	}
-
 }
 } // endif
 

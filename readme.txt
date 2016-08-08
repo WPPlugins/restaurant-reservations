@@ -2,10 +2,10 @@
 Contributors: NateWr
 Author URI: https://github.com/NateWr
 Plugin URL: http://themeofthecrop.com
-Requires at Least: 3.8
-Tested Up To: 4.5
+Requires at Least: 4.4 
+Tested Up To: 4.6
 Tags: restaurant, reservations, bookings, table bookings, restaurant reservation, table reservation
-Stable tag: 1.5.3
+Stable tag: 1.6
 License: GPLv2 or later
 Donate link: http://themeofthecrop.com
 
@@ -15,17 +15,18 @@ Accept restaurant reservations and table bookings online. Quickly confirm or rej
 
 Accept restaurant reservations and table bookings online. Quickly confirm or reject bookings, send out custom email notifications, restrict booking times and more.
 
-* Quickly confirm or reject a booking
-* Receive an email notification when a booking request is made
+* Quickly [confirm or reject](http://doc.themeofthecrop.com/plugins/restaurant-reservations/user/manage/confirm-reject-bookings) a booking
+* Receive an [email notification](http://doc.themeofthecrop.com/plugins/restaurant-reservations/user/config/email-notifications) when a booking request is made
 * Notify a customer by email when their request is confirmed or rejected
-* Automatically block bookings when you're closed, including holidays and one-off openings
+* Automatically [block bookings](http://doc.themeofthecrop.com/plugins/restaurant-reservations/user/config/schedule#scheduling-exceptions) when you're closed, including holidays and one-off openings
 * Custom user role to manage bookings
 * Add your booking form to any page, post or widget area
-* Customize all notification messages, and date and time formats
+* Customize all [notification messages](http://doc.themeofthecrop.com/plugins/restaurant-reservations/user/config/email-notifications#understanding-the-template-tags), and date and time formats
 * Add and edit bookings from the admin panel
+* Take bookings for [multiple locations](http://doc.themeofthecrop.com/plugins/restaurant-reservations/user/manage/locations)
 * Send customers an email about their booking from the admin panel
 
-More features will be added to this plugin and addons will be created which extend the functionality or integrate with third-party services. Follow future developments at [Theme of the Crop](http://themeofthecrop.com/?utm_source=Plugin&utm_medium=Plugin%20Description&utm_campaign=Restaurant%20Reservations) or read the Upgrade Notices when you see updates for this plugin in your WordPress admin panel.
+Follow future developments at [Theme of the Crop](http://themeofthecrop.com/?utm_source=Plugin&utm_medium=Plugin%20Description&utm_campaign=Restaurant%20Reservations) or read the Upgrade Notices when you see updates for this plugin in your WordPress admin panel.
 
 This plugin is part of a group of plugins for restaurants. Check out the [Food and Drink Menu](http://wordpress.org/plugins/food-and-drink-menu/), [Good Reviews for WordPress](http://wordpress.org/plugins/good-reviews-wp/) and [Business Profile](http://wordpress.org/plugins/business-profile/) plugins as well.
 
@@ -114,6 +115,13 @@ Find answers to even more questions in the [FAQ](http://doc.themeofthecrop.com/p
 10. Access a short guide from your Plugins list to help you get started quickly.
 
 == Changelog ==
+
+= 1.6 (2016-06-20) =
+* Fix: Currently visible notice in bookings list on mobile devices
+* Fix: Conflict with WooCommerce that prevented booking managers from viewing bookings
+* Add: Support multi-location bookings
+* Add: Add reservation schema.org markup when Business Profile used
+* Add: Allow custom first day of the week for date picker
 
 = 1.5.3 (2016-03-25) =
 * Fix: no bookings found when searching by start and end dates that are the same
@@ -279,6 +287,9 @@ Find answers to even more questions in the [FAQ](http://doc.themeofthecrop.com/p
 * Initial release
 
 == Upgrade Notice ==
+
+= 1.6 =
+This is a major update that adds support for accepting bookings at multiple locations. View the online documentation for further details.
 
 = 1.5.3 =
 This update fixes a minor bug when searching for bookings by date, updates compatibilty for WP v4.5, and adds links to the new online documentation.
