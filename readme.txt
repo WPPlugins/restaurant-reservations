@@ -5,7 +5,7 @@ Plugin URL: https://themeofthecrop.com
 Requires at Least: 4.4
 Tested Up To: 4.6
 Tags: restaurant, reservations, bookings, table bookings, restaurant reservation, table reservation
-Stable tag: 1.6.1
+Stable tag: 1.6.2
 License: GPLv2 or later
 Donate link: https://themeofthecrop.com
 
@@ -26,9 +26,7 @@ Accept restaurant reservations and table bookings online. Quickly confirm or rej
 * Take bookings for [multiple locations](http://doc.themeofthecrop.com/plugins/restaurant-reservations/user/manage/locations)
 * Send customers an email about their booking from the admin panel
 
-Follow future developments at [Theme of the Crop](https://themeofthecrop.com/?utm_source=Plugin&utm_medium=Plugin%20Description&utm_campaign=Restaurant%20Reservations) or read the Upgrade Notices when you see updates for this plugin in your WordPress admin panel.
-
-This plugin is part of a group of plugins for restaurants. Check out the [Food and Drink Menu](http://wordpress.org/plugins/food-and-drink-menu/), [Good Reviews for WordPress](http://wordpress.org/plugins/good-reviews-wp/) and [Business Profile](http://wordpress.org/plugins/business-profile/) plugins as well.
+[Theme of the Crop](https://themeofthecrop.com/?utm_source=Plugin&utm_medium=Plugin%20Description&utm_campaign=Restaurant%20Reservations) builds the [best WordPress restaurant themes](https://themeofthecrop.com/themes/?utm_source=Plugin&utm_medium=Plugin%20Description&utm_campaign=Restaurant%20Reservations) and plugins that help restaurants manage [responsive online menus](https://themeofthecrop.com/plugins/food-and-drink-menu/?utm_source=Plugin&utm_medium=Plugin%20Description&utm_campaign=Restaurant%20Reservations) and [boost their SEO](https://themeofthecrop.com/restaurant-seo/?utm_source=Plugin&utm_medium=Plugin%20Description&utm_campaign=Restaurant%20Reservations).
 
 = How to use =
 
@@ -112,9 +110,14 @@ Find answers to even more questions in the [FAQ](http://doc.themeofthecrop.com/p
 7. Customize the notification email sent to a user when they make a new booking request.
 8. Customize the notification email sent to a user when their booking is confirmed. You can also customize the email sent when a booking is rejected.
 9. Add and edit bookings from an admin panel.
-10. Access a short guide from your Plugins list to help you get started quickly.
+10. Quickly find bookings before or after a date. You can also filter by status or view just Today's bookings.
+11. It also integrates with the Business Profile plugin to support booking for multiple locations.
+12. Access a short guide from your Plugins list to help you get started quickly.
 
 == Changelog ==
+
+= 1.6.2 (2016-08-20) =
+* Fix: Broken time picker introduced in 1.6.2
 
 = 1.6.1 (2016-08-19) =
 * Fix: Support location post ids in booking form shortcode
@@ -296,8 +299,10 @@ Find answers to even more questions in the [FAQ](http://doc.themeofthecrop.com/p
 
 == Upgrade Notice ==
 
-= 1.6.1 =
+= 1.6.2 =
+This update fixes a critical error introduced in v1.6.1 which broke the time picker.
 
+= 1.6.1 =
 This maintenance update adds a {location} tag for notifications, improves the location argument in the booking form shortcode and fixes a few minor bugs.
 
 = 1.6 =
