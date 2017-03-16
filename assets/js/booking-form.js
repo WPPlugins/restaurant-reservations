@@ -44,8 +44,14 @@ jQuery(document).ready(function ($) {
 					container: 'body',
 					firstDay: rtb_pickadate.first_day,
 
-					// Select the value when loaded if a value has been set
 					onStart: function() {
+
+						// Block dates beyond early bookings window
+						if ( rtb_pickadate.early_bookings !== '' ) {
+							this.set( 'max', parseInt( rtb_pickadate.early_bookings, 10 ) );
+						}
+
+						// Select the value when loaded if a value has been set
 						if ( $date_input.val()	!== '' ) {
 							var date = new Date( $date_input.val() );
 							if ( Object.prototype.toString.call( date ) === "[object Date]" ) {
@@ -112,13 +118,15 @@ jQuery(document).ready(function ($) {
 				rtb_booking_form.datepicker.set( 'disable', disable_dates );
 			}
 
-			if ( typeof rtb_pickadate.late_bookings === 'string' && rtb_pickadate.late_bookings == 'same_day' ) {
-				rtb_booking_form.datepicker.set( 'min', 1 );
-			} else if ( typeof rtb_pickadate.late_bookings === 'number' && rtb_pickadate.late_bookings % 1 === 0 ) {
-				rtb_pickadate.late_bookings = parseInt( rtb_pickadate.late_bookings, 10 );
-				if ( rtb_pickadate.late_bookings >= 1440 ) {
-					var min = Math.floor( rtb_pickadate.late_bookings / 1440 );
-					rtb_booking_form.datepicker.set( 'min', min );
+			if ( typeof rtb_pickadate.late_bookings === 'string' ) {
+				if ( rtb_pickadate.late_bookings == 'same_day' ) {
+					rtb_booking_form.datepicker.set( 'min', 1 );
+				} else if ( rtb_pickadate.late_bookings !== '' ) {
+					rtb_pickadate.late_bookings = parseInt( rtb_pickadate.late_bookings, 10 );
+					if ( rtb_pickadate.late_bookings % 1 === 0 && rtb_pickadate.late_bookings >= 1440 ) {
+						var min = Math.floor( rtb_pickadate.late_bookings / 1440 );
+						rtb_booking_form.datepicker.set( 'min', min );
+					}
 				}
 			}
 
@@ -178,7 +186,7 @@ jQuery(document).ready(function ($) {
 		var valid_times = [ rtb_booking_form.get_outer_time_range() ];
 
 		// Check if this date is an exception to the rules
-		if ( typeof rtb_pickadate.schedule_closed != 'undefined' ) {
+		if ( typeof rtb_pickadate.schedule_closed !== 'undefined' ) {
 
 			var excp_date = [];
 			var excp_start_date = [];
