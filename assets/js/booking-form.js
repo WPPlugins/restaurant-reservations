@@ -30,6 +30,12 @@ jQuery(document).ready(function ($) {
 			$( '.rtb-booking-form .add-message a' ).trigger( 'click' );
 		}
 
+		// Disable the submit button when the booking form is submitted
+		$( '.rtb-booking-form form' ).submit( function() {
+			$(this).find( 'button[type="submit"]' ).prop( 'disabled', 'disabled' );
+			return true;
+		} );
+
 		// Enable datepickers on load
 		if ( typeof rtb_pickadate !== 'undefined' ) {
 
@@ -368,7 +374,7 @@ jQuery(document).ready(function ($) {
 	rtb_booking_form.get_earliest_time = function( start_time, selected_date, current_date ) {
 
 		// Only make adjustments for current day selections
-		if ( selected_date.getDate() !== current_date.getDate() ) {
+		if ( selected_date.toDateString() !== current_date.toDateString() ) {
 			return start_time;
 		}
 
