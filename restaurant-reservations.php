@@ -3,7 +3,7 @@
  * Plugin Name: Restaurant Reservations
  * Plugin URI: http://themeofthecrop.com
  * Description: Accept restaurant reservations and bookings online.
- * Version: 1.7.8
+ * Version: 1.8.0
  * Author: Theme of the Crop
  * Author URI: http://themeofthecrop.com
  * License:     GNU General Public License v2.0 or later
@@ -47,7 +47,7 @@ class rtbInit {
 	public function __construct() {
 
 		// Common strings
-		define( 'RTB_VERSION', '1.7.8' );
+		define( 'RTB_VERSION', '1.8.0' );
 		define( 'RTB_PLUGIN_DIR', untrailingslashit( plugin_dir_path( __FILE__ ) ) );
 		define( 'RTB_PLUGIN_URL', untrailingslashit( plugins_url( basename( plugin_dir_path( __FILE__ ) ), basename( __FILE__ ) ) ) );
 		define( 'RTB_PLUGIN_FNAME', plugin_basename( __FILE__ ) );
@@ -120,6 +120,10 @@ class rtbInit {
 		// Load integrations with other plugins
 		require_once( RTB_PLUGIN_DIR . '/includes/integrations/business-profile.php' );
 		require_once( RTB_PLUGIN_DIR . '/includes/integrations/woocommerce.php' );
+
+		// Load gutenberg blocks
+		require_once( RTB_PLUGIN_DIR . '/includes/Blocks.class.php' );
+		new rtbBlocks();
 
 		// Load backwards compatibility functions
 		require_once( RTB_PLUGIN_DIR . '/includes/Compatibility.class.php' );
