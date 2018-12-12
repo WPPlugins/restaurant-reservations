@@ -5,7 +5,7 @@ Plugin URL: https://themeofthecrop.com
 Requires at Least: 4.4  
 Tested Up To: 5.0
 Tags: restaurant, reservations, bookings, table bookings, restaurant reservation, table reservation  
-Stable tag: 1.8
+Stable tag: 1.8.1
 License: GPLv2 or later  
 Donate link: https://themeofthecrop.com
 
@@ -118,6 +118,9 @@ Find answers to even more questions in the [FAQ](http://doc.themeofthecrop.com/p
 12. Access a short guide from your Plugins list to help you get started quickly.
 
 ## Changelog
+
+#### 1.8.1 (2018-12-12)
+- Fix: Booking form block loads without correct location in editor
 
 #### 1.8 (2018-12-11)
 - Add: Gutenberg block for the booking form
@@ -359,6 +362,12 @@ Find answers to even more questions in the [FAQ](http://doc.themeofthecrop.com/p
 * Initial release
 
 ## Upgrade Notice
+
+#### 1.8.1
+This update fixes a bug in the booking form block where the location would not be reloaded correctly after saving.
+
+#### 1.8
+This update adds a block to the new Gutenberg editor for the booking form.
 
 #### 1.7.8
 This update fixes a bug which removed the GDPR consent status for a booking when the booking was edited. It also adds an option to modify the FROM email header address and updates some translations.
