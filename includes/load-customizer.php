@@ -23,6 +23,7 @@ if ( isset( $_GET['etfrtb_designer'] ) ) {
  * @param $components Components that have been loaded
  * @since 0.1
  */
+if ( ! function_exists('etfrtb_customize_init_blank_state') ) {
 function etfrtb_customize_init_blank_state( $components ) {
 	global $rtb_controller;
 
@@ -35,6 +36,7 @@ function etfrtb_customize_init_blank_state( $components ) {
 	$components = array();
 	return $components;
 }
+}
 
 /**
  * Prevent other constructs from being registered and register only those we
@@ -42,6 +44,7 @@ function etfrtb_customize_init_blank_state( $components ) {
  *
  * @since 0.1
  */
+if ( ! function_exists('etfrtb_customize_reset_register') ) {
 function etfrtb_customize_reset_register() {
 
 	global $wp_customize;
@@ -58,12 +61,14 @@ function etfrtb_customize_reset_register() {
 	// Register our Customizer controls
 	do_action( 'customize_register_email_designer', $wp_customize );
 }
+}
 
 /**
  * Register customizer controls to manage the email designer
  *
  * @since 0.1
  */
+if ( ! function_exists('etfrtb_customize_register') ) {
 function etfrtb_customize_register( $wp_customize ) {
 	global $rtb_controller;
 
@@ -371,6 +376,7 @@ function etfrtb_customize_register( $wp_customize ) {
 		)
 	);
 }
+}
 
 /**
  * Register the customizer settings
@@ -382,6 +388,7 @@ function etfrtb_customize_register( $wp_customize ) {
  *
  * @since 0.1
  */
+if ( ! function_exists('etfrtb_customize_register_settings') ) {
 function etfrtb_customize_register_settings( $wp_customize ) {
 
 	global $rtb_controller;
@@ -633,6 +640,7 @@ function etfrtb_customize_register_settings( $wp_customize ) {
 		)
 	);
 }
+}
 add_action( 'customize_register', 'etfrtb_customize_register_settings' );
 
 /**
@@ -640,6 +648,7 @@ add_action( 'customize_register', 'etfrtb_customize_register_settings' );
  *
  * @since 0.1
  */
+if ( ! function_exists('etfrtb_customize_inject_url_param') ) {
 function etfrtb_customize_inject_url_param() {
 	global $wp_customize;
 	global $rtb_controller;
@@ -653,12 +662,14 @@ function etfrtb_customize_inject_url_param() {
 		)
 	);
 }
+}
 
 /**
  * Load wp-util dependency missing in WP versions prior to 4.7
  *
  * @since 0.1
  */
+if ( ! function_exists('etfrtb_customize_control_assets') ) {
 function etfrtb_customize_control_assets() {
 	global $rtb_controller;
 
@@ -670,12 +681,14 @@ function etfrtb_customize_control_assets() {
 	wp_enqueue_script( 'wp-util' );
 	wp_enqueue_script( 'etfrtb-customizer-control', RTB_PLUGIN_URL . '/assets/js/customizer-control' . $min . '.js', array( 'customize-controls' ) );
 }
+}
 
 /**
  * Initialize the customizer preview window
  *
  * @since 0.1
  */
+if ( ! function_exists('etfrtb_customize_preview_init') ) {
 function etfrtb_customize_preview_init() {
 	global $rtb_controller;
 
@@ -686,6 +699,7 @@ function etfrtb_customize_preview_init() {
 	add_rewrite_endpoint( 'etfrtb_designer_email', EP_NONE);
 	add_filter( 'template_include', 'etfrtb_customize_preview_load_email_designer' );
 }
+}
 
 /**
  * Load the email designer in the customizer preview
@@ -693,6 +707,7 @@ function etfrtb_customize_preview_init() {
  * @param string $template
  * @since 0.1
  */
+if ( ! function_exists('etfrtb_customize_preview_load_email_designer') ) {
 function etfrtb_customize_preview_load_email_designer( $template ) {
 
 	global $wp_query;
@@ -708,4 +723,5 @@ function etfrtb_customize_preview_load_email_designer( $template ) {
 
 	echo $designer->render();
 	exit();
+}
 }

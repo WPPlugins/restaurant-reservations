@@ -175,6 +175,9 @@ Find answers to even more questions in the [FAQ](http://doc.fivestarplugins.com/
 
 == Changelog ==
 
+= 2.0.2 (2019-10-28) =
+- Additional fix related to the email templates conflict
+
 = 2.0.1 (2019-10-28) =
 - Fixing an error being thrown if you tried to update while also having the email templates add-on activated
 

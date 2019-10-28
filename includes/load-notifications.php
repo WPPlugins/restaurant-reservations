@@ -11,6 +11,7 @@
  *  $notification->message.
  * @since 0.1
  */
+if ( ! function_exists('etfrtb_notification_email_template') ) {
 function etfrtb_notification_email_template( $notification ) {
 	global $rtb_controller;
 
@@ -47,5 +48,6 @@ function etfrtb_notification_email_template( $notification ) {
 			$notification->message = $designer->render();
 			break;
 	}
+}
 }
 add_action( 'rtb_send_notification_before', 'etfrtb_notification_email_template', 100 );

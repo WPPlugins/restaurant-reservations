@@ -30,8 +30,8 @@ class rtbInstallationWalkthrough {
 		if ( is_network_admin() || isset( $_GET['activate-multi'] ) )
 			return;
 
-		$menu_items = get_posts(array('post_type' => 'menu-item'));
-		if (!empty($menu_items)) {
+		$bookings = get_posts(array('post_type' => 'rtb-booking'));
+		if (!empty($bookings)) {
 			set_transient('rtb-admin-install-notice', true, 5);
 			return;
 		}
