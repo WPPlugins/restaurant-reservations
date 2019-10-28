@@ -175,6 +175,9 @@ Find answers to even more questions in the [FAQ](http://doc.fivestarplugins.com/
 
 == Changelog ==
 
+= 2.0.3 (2019-10-28) =
+- Fixing a class conflict with the email designer
+
 = 2.0.2 (2019-10-28) =
 - Additional fix related to the email templates conflict
 

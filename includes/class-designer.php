@@ -1,4 +1,6 @@
 <?php defined( 'ABSPATH' ) || exit;
+
+if ( !class_exists( 'etfrtbDesigner' ) ) {
 /**
  * Class to deliver data to the templates
  *
@@ -285,3 +287,4 @@ class etfrtbDesigner {
 		return $output;
 	}
 }
+} // end if
