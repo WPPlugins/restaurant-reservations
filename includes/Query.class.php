@@ -93,7 +93,11 @@ class rtbQuery {
 
 		$args = $this->args;
 
-		if ( is_string( $args['date_range'] ) ) {
+		if ( ! empty( $args['date_query'] ) ) {
+			$args['date_query'] = $args['date_query'];
+		}
+
+		elseif ( is_string( $args['date_range'] ) ) {
 
 			if ( !empty( $args['start_date'] ) || !empty( $args['end_date'] ) ) {
 				$date_query = array( 'inclusive' => true );

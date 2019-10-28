@@ -1,5 +1,5 @@
 <?php
-if ( !class_exists( 'sapLibrary_2_1_2' ) ) {
+if ( !class_exists( 'sapLibrary_2_2_0' ) ) {
 /**
  * This library class loads and provides access to the correct version of the
  * Simple Admin Pages library.
@@ -7,10 +7,10 @@ if ( !class_exists( 'sapLibrary_2_1_2' ) ) {
  * @since 1.0
  * @package Simple Admin Pages
  */
-class sapLibrary_2_1_2 {
+class sapLibrary_2_2_0 {
 
 	// Version of the library
-	private $version = '2.1.2';
+	private $version = '2.2.0';
 
 	// A full URL to the library which is used to correctly link scripts and
 	// stylesheets.
@@ -125,6 +125,10 @@ class sapLibrary_2_1_2 {
 				require_once('AdminPageSetting.Text.class.php');
 				return $this->get_versioned_classname( 'sapAdminPageSettingText' );
 
+			case 'colorpicker' :
+				require_once('AdminPageSetting.ColorPicker.class.php');
+				return $this->get_versioned_classname( 'sapAdminPageSettingColorPicker' );
+
 			case 'textarea' :
 				require_once('AdminPageSetting.Textarea.class.php');
 				return $this->get_versioned_classname( 'sapAdminPageSettingTextarea' );
@@ -137,9 +141,21 @@ class sapLibrary_2_1_2 {
 				require_once('AdminPageSetting.Toggle.class.php');
 				return $this->get_versioned_classname( 'sapAdminPageSettingToggle' );
 
-			case 'image' :
-				require_once('AdminPageSetting.Image.class.php');
-				return $this->get_versioned_classname( 'sapAdminPageSettingImage' );
+			case 'radio' :
+				require_once('AdminPageSetting.Radio.class.php');
+				return $this->get_versioned_classname( 'sapAdminPageSettingRadio' );
+
+			case 'checkbox' :
+				require_once('AdminPageSetting.Checkbox.class.php');
+				return $this->get_versioned_classname( 'sapAdminPageSettingCheckbox' );
+
+			case 'infinite_table' :
+				require_once('AdminPageSetting.InfiniteTable.class.php');
+				return $this->get_versioned_classname( 'sapAdminPageSettingInfiniteTable' );
+
+			case 'count' :
+				require_once('AdminPageSetting.Count.class.php');
+				return $this->get_versioned_classname( 'sapAdminPageSettingCount' );
 
 			case 'post' :
 				require_once('AdminPageSetting.SelectPost.class.php');
@@ -168,6 +184,14 @@ class sapLibrary_2_1_2 {
 			case 'address' :
 				require_once('AdminPageSetting.Address.class.php');
 				return $this->get_versioned_classname( 'sapAdminPageSettingAddress' );
+
+			case 'mcapikey' :
+				require_once('AdminPageSetting.McApiKey.class.php');
+				return $this->get_versioned_classname( 'mcfrtbAdminPageSettingMcApiKey' );
+
+			case 'mclistmerge' :
+				require_once('AdminPageSetting.McListMerge.class.php');
+				return $this->get_versioned_classname( 'mcfrtbAdminPageSettingMcListMerge' );
 
 			default :
 

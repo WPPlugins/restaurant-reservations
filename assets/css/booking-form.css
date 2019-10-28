@@ -1,5 +1,8 @@
 /* Frontend CSS Stylesheet for Restaurant Reservations */
 
+.rtb-hidden {
+	display: none;
+}
 .rtb-booking-form fieldset {
 	padding-bottom: 1em;
 	margin-bottom: 1em;
@@ -34,14 +37,13 @@
 	margin-top: 1em;
 }
 .rtb-booking-form .message {
-	position: absolute;
-	top: -9999px;
-	left: -9999px;
-}
-.rtb-booking-form .message-open {
 	position: relative;
 	top: auto;
 	left: auto;
+	display: none;
+}
+.rtb-booking-form .message-open {
+	display: block;
 }
 .rtb-booking-form .message textarea {
 	min-height: 6em;
@@ -82,4 +84,25 @@
 	/* override some theme's list styles */
 	list-style: none;
 	margin: 0 0 0 1px;
+}
+
+
+/* ARRIVAL LIGHTBOX */
+.rtb-view-bookings-form-confirmation-div {
+	position: fixed;
+    top: 100px;
+    z-index: 1000000;
+    margin: 0 auto;
+    background: #fff;
+    width: 100%;
+    max-width: 1080px;
+}
+.rtb-view-bookings-form-confirmation-background-div {
+	position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 999999;
+    background: rgba(0,0,0,0.5);
 }

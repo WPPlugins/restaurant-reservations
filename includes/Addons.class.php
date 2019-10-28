@@ -111,7 +111,7 @@ class rtbAddons {
 						</div>
 					</div>
 				</div>
-			</div>
+			</div><?php /*
 			<h2>Recommended Themes</h2>
 			<p>The following restaurant themes integrate beautifully with Restaurant Reservations, providing a clean, stylized booking form that matches your site's design.</p>
 			<div class="rtb-addons">
@@ -324,7 +324,7 @@ class rtbAddons {
 						</div>
 					</div>
 				</div>
-			</div>
+			</div>*/ ?>
 			<?php do_action( 'rtb_addons_post' ); ?>
 		</div>
 

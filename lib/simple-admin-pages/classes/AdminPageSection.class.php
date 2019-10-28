@@ -7,13 +7,14 @@
  * @package Simple Admin Pages
  */
 
-class sapAdminPageSection_2_1_2 {
+class sapAdminPageSection_2_2_0 {
 
 	// Page defaults
 	public $id; // unique id for this section
 	public $title; // optional title to display above this section
 	public $description; // optional description of the section
 	public $settings = array(); // Array of settings to display in this option set
+	public $disabled = false; // whether a setting should be disabled
 
 	// Array to store errors
 	public $errors = array();
@@ -66,6 +67,10 @@ class sapAdminPageSection_2_1_2 {
 
 		if ( !$setting ) {
 			return;
+		}
+
+		if ( $this->disabled ) {
+			$setting->disabled = true;
 		}
 
 		if ( method_exists( $setting, 'has_position' ) && $setting->has_position() ) {
@@ -122,6 +127,22 @@ class sapAdminPageSection_2_1_2 {
 
 		<?php
 		endif;
+
+		if ( $this->disabled and isset($this->disabled_image) ) {
+
+		?>
+
+			<?php echo ( isset($this->purchase_link ) ? "<div class='rtb-premium-options-table-overlay'>" : '' ); ?>
+				<div class="section-disabled">
+					<img src="<?php echo RTB_PLUGIN_URL; ?>/assets/img/options-asset-lock.png" alt="Upgrade to Five-Star Restaurant Reservations Premium">
+					<p>Access this section by by upgrading to premium</p>
+					<a href="https://www.fivestarplugins.com/plugins/five-star-restaurant-reservations/" class="rtb-dashboard-get-premium-widget-button" target="_blank">UPGRADE NOW</a>
+				</div>
+			<?php echo ( isset($this->purchase_link ) ? "</div>" : '' ); ?>
+
+		<?php
+
+		}
 	}
 
 	/**

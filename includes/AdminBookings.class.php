@@ -43,6 +43,9 @@ class rtbAdminBookings {
 		add_action( 'wp_ajax_nopriv_rtb-admin-delete-modal' , array( $this , 'nopriv_ajax' ) );
 		add_action( 'wp_ajax_rtb-admin-delete-modal', array( $this, 'delete_modal_ajax' ) );
 
+		add_action( 'wp_ajax_nopriv_rtb_set_reservation_arrived' , array( $this , 'nopriv_ajax' ) );
+		add_action( 'wp_ajax_rtb_set_reservation_arrived', array( $this, 'set_booking_arrived' ) );
+
 		// Validate post status and notification fields
 		add_action( 'rtb_validate_booking_submission', array( $this, 'validate_admin_fields' ) );
 
@@ -839,6 +842,31 @@ class rtbAdminBookings {
 			'msg'		=> __( 'No email address could be found for this delete request.', 'restaurant-reservations' ),
 			)
 		);
+	}
+
+	/**
+	 * Register a party as having arrived
+	 * @since 2.0.0
+	 */
+	public function set_booking_arrived() {
+		$booking_id = isset($_POST['booking_id']) ? $_POST['booking_id'] : 0;
+
+		$booking_id = wp_update_post(array(
+			'ID' => $booking_id,
+			'post_status' => 'arrived'
+		) );
+
+		if ( $booking_id ) {
+			wp_send_json_success();
+		}
+		else {
+			wp_send_json_error(
+				array(
+					'error' => 'loggedout',
+					'msg' => sprintf( __( 'You have been logged out. Please %slogin again%s.', 'restaurant-reservations' ), '<a href="' . wp_login_url( ) . '">', '</a>' ),
+				)
+			);
+		}
 	}
 
 	/**

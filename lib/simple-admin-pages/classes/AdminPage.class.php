@@ -7,7 +7,7 @@
  * @package Simple Admin Pages
  */
 
-class sapAdminPage_2_1_2 {
+class sapAdminPage_2_2_0 {
 
 	public $title;
 	public $menu_title;

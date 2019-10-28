@@ -7,7 +7,7 @@
  * @package Simple Admin Pages
  */
 
-class sapAdminPageSettingEditor_2_1_2 extends sapAdminPageSetting_2_1_2 {
+class sapAdminPageSettingEditor_2_2_0 extends sapAdminPageSetting_2_2_0 {
 
 	public $sanitize_callback = 'wp_kses_post';
 

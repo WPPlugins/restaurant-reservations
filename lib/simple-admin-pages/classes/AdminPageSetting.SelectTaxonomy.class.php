@@ -19,7 +19,7 @@
  * @package Simple Admin Pages
  */
 
-class sapAdminPageSettingSelectTaxonomy_2_1_2 extends sapAdminPageSetting_2_1_2 {
+class sapAdminPageSettingSelectTaxonomy_2_2_0 extends sapAdminPageSetting_2_2_0 {
 
 	public $sanitize_callback = 'intval';
 
@@ -45,7 +45,7 @@ class sapAdminPageSettingSelectTaxonomy_2_1_2 extends sapAdminPageSetting_2_1_2 
 
 		?>
 
-			<select name="<?php echo $this->get_input_name(); ?>" id="<?php echo $this->get_input_name(); ?>">
+			<select name="<?php echo $this->get_input_name(); ?>" id="<?php echo $this->get_input_name(); ?>" <?php echo ( $this->disabled ? 'disabled' : ''); ?>>
 
 				<?php if ( $this->blank_option === true ) : ?>
 					<option></option>
@@ -56,6 +56,8 @@ class sapAdminPageSettingSelectTaxonomy_2_1_2 extends sapAdminPageSetting_2_1_2 
 				<?php endforeach; ?>
 
 			</select>
+
+			<?php $this->display_disabled(); ?>	
 
 		<?php
 

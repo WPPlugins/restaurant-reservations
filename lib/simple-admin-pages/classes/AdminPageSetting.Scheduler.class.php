@@ -10,7 +10,7 @@
  * @package Simple Admin Pages
  */
 
-class sapAdminPageSettingScheduler_2_1_2 extends sapAdminPageSetting_2_1_2 {
+class sapAdminPageSettingScheduler_2_2_0 extends sapAdminPageSetting_2_2_0 {
 
 	public $sanitize_callback = 'sanitize_text_field';
 
@@ -289,7 +289,7 @@ class sapAdminPageSettingScheduler_2_1_2 extends sapAdminPageSetting_2_1_2 {
 
 		?>
 
-			<div class="sap-scheduler" id="<?php echo $this->id; ?>">
+			<div class="sap-scheduler <?php echo ( $this->disabled ? 'disabled' : ''); ?>" id="<?php echo $this->id; ?>">
 			<?php
 				foreach ( $this->value as $id => $rule ) {
 					echo $this->get_template( $id, $rule, true );
@@ -297,11 +297,13 @@ class sapAdminPageSettingScheduler_2_1_2 extends sapAdminPageSetting_2_1_2 {
 			?>
 			</div>
 
-			<div class="sap-add-scheduler<?php if ( $this->disable_multiple && count( $this->value ) ) : ?> disabled<?php endif; ?>">
+			<div class="sap-add-scheduler<?php if ( $this->disable_multiple && count( $this->value ) ) : ?> disabled<?php endif; ?>  <?php echo ( $this->disabled ? 'disabled' : ''); ?>">
 				<a href="#" class="button">
 					<?php echo $this->strings['add_rule']; ?>
 				</a>
 			</div>
+
+			<?php $this->display_disabled(); ?>	
 
 		<?php
 	}

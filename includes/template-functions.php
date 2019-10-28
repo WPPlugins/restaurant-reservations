@@ -50,6 +50,9 @@ function rtb_print_booking_form( $args = array() ) {
 	// Enqueue assets for the form
 	rtb_enqueue_assets();
 
+	// Custom styling
+	rtb_add_custom_styling();
+
 	// Allow themes and plugins to override the booking form's HTML output.
 	$output = apply_filters( 'rtb_booking_form_html_pre', '' );
 	if ( !empty( $output ) ) {
@@ -149,13 +152,154 @@ function rtb_print_booking_form( $args = array() ) {
 } // endif;
 
 /**
+ * Create a shortcode to view and (optionally) sign in bookings
+ * @since 2.0.0
+ */
+if ( !function_exists( 'rtb_display_bookings_form_shortcode' ) ) {
+function rtb_display_bookings_form_shortcode( $args = array() ) {
+
+	$args = shortcode_atts(
+		array(
+			'location' => 0,
+		),
+		$args,
+		'view-booking-form'
+	);
+
+	return rtb_print_view_bookings_form( $args );
+}
+add_shortcode( 'view-bookings-form', 'rtb_display_bookings_form_shortcode' );
+} // endif;
+
+/**
+ * Print the display bookings form's HTML code, including error handling and confirmation
+ * notices.
+ * @since 2.0.0
+ */
+if ( !function_exists( 'rtb_print_view_bookings_form' ) ) {
+function rtb_print_view_bookings_form( $args = array() ) {
+
+	global $rtb_controller;
+
+	// Only allow the form to be displayed once on a page
+	if ( $rtb_controller->display_bookings_form_rendered === true ) {
+		return;
+	} else {
+		$rtb_controller->display_bookings_form_rendered = true;
+	}
+
+	// Sanitize incoming arguments
+	if ( isset( $args['location'] ) ) {
+		$args['location'] = $rtb_controller->locations->get_location_term_id( $args['location'] );
+	} else {
+		$args['location'] = 0;
+	}
+	if ( ! isset( $args['date'] ) ) {
+		$args['date'] = date('Y-m-d');
+	}
+
+	// Enqueue assets for the form
+	rtb_enqueue_assets();
+
+	// Allow themes and plugins to override the booking form's HTML output.
+	$output = apply_filters( 'rtb_display_bookings_form_html_pre', '' );
+	if ( !empty( $output ) ) {
+		return $output;
+	}
+
+	require_once( RTB_PLUGIN_DIR . '/includes/Booking.class.php' );
+
+	$params = array(
+		'post_type' => 'rtb-booking',
+		'year' => substr($args['date'], 0, 4),
+		'month' => substr($args['date'], 5, 2),
+		'day' => substr($args['date'], 8, 2),
+		'post_status' => array_keys( $rtb_controller->cpts->booking_statuses ),
+		'orderby' => 'date',
+		'order' => 'ASC'
+	); 
+
+	$query = new WP_Query( $params );
+
+	ob_start();
+
+	?>
+
+<div class="rtb-view-bookings-form">
+
+	<div class='rtb-view-bookings-form-date-selector-div'>
+		<select class='rtb-view-bookings-form-date-selector'>
+			<?php for ( $i=0; $i<7; $i++ ) { ?>
+				<?php $timestamp = time() + $i * 3600*24; ?>
+				<option value='<?php echo date('Y-m-d', $timestamp); ?>' <?php echo ( date('Y-m-d', $timestamp) == $args['date'] ? 'selected="selected"' : '' ); ?> ><?php echo date('l, F jS', $timestamp); ?></option>
+			<?php } ?>
+		</select>
+	</div>
+
+	<div class='rtb-view-bookings-form-confirmation-div rtb-hidden'>
+		<?php _e("Set reservation status to 'Arrived'?", 'restaurant-reservations'); ?>
+		<div class='rtb-view-bookings-form-confirmation-accept'><?php _e("Yes", 'restaurant-reservations'); ?></div>
+		<div class='rtb-view-bookings-form-confirmation-decline'><?php _e("No", 'restaurant-reservations'); ?></div>
+	</div>
+	<div class='rtb-view-bookings-form-confirmation-background-div rtb-hidden'></div>
+
+	<table class='rtb-view-bookings-table'>
+		<thead>
+			<tr>
+				<?php if ( $rtb_controller->settings->get_setting( 'view-bookings-arrivals' ) ) {?> <th><?php _e('Arrived', 'restaurant-reservations'); ?></th><?php } ?>
+				<th><?php _e('Time', 'restaurant-reservations'); ?></th>
+				<th><?php _e('Party', 'restaurant-reservations'); ?></th>
+				<th><?php _e('Name', 'restaurant-reservations'); ?></th>
+				<th><?php _e('Email', 'restaurant-reservations'); ?></th>
+				<th><?php _e('Phone', 'restaurant-reservations'); ?></th>
+				<th><?php _e('Status', 'restaurant-reservations'); ?></th>
+				<th><?php _e('Details', 'restaurant-reservations'); ?></th>
+			</tr>
+		</thead>
+		<tbody>
+			<?php foreach ( $query->posts as $booking ) { ?>
+				<?php $booking_object = new rtbBooking(); ?>
+				<?php $booking_object->load_post( $booking->ID ); ?>
+				<tr>
+					<?php if ( $rtb_controller->settings->get_setting( 'view-bookings-arrivals' ) ) {?>
+						<?php if ( $booking_object->post_status != 'arrived' ) : ?><td><input type='checkbox' class='rtb-edit-view-booking' data-bookingid='<?php echo $booking_object->ID; ?>' /></td></th>
+						<?php else : ?><td></td>
+						<?php endif; ?>
+					<?php } ?>
+					<td><?php echo date('H:i:s', strtotime($booking_object->date)); ?></td>
+					<td><?php echo $booking_object->party; ?></td>
+					<td><?php echo $booking_object->name; ?></td>
+					<td><?php echo $booking_object->email; ?></td>
+					<td><?php echo $booking_object->phone; ?></td>
+					<td><?php echo $rtb_controller->cpts->booking_statuses[$booking_object->post_status]['label'] ?></td>
+					<td><?php echo apply_filters( 'rtb_bookings_table_column_details', $booking_object->message, $booking_object ); ?></td>
+				</tr>
+			<?php } ?>
+		</tbody>
+	</table>
+
+</div>
+
+	<?php
+
+	wp_reset_postdata();
+
+	$output = ob_get_clean();
+
+	$output = apply_filters( 'rtb_display_bookings_form_html_post', $output );
+
+	return $output;
+}
+} // endif;
+
+/**
  * Enqueue the front-end CSS and Javascript for the booking form
  * @since 0.0.1
  */
 if ( !function_exists( 'rtb_enqueue_assets' ) ) {
 function rtb_enqueue_assets() {
 
-	global $wp_scripts;
+	global $wp_scripts, $rtb_controller;
 
 	wp_enqueue_style( 'rtb-booking-form' );
 
@@ -170,6 +314,15 @@ function rtb_enqueue_assets() {
 	wp_enqueue_style( 'pickadate-rtl' ); // only registered if needed
 
 	wp_enqueue_script( 'rtb-booking-form' );
+
+	if( $rtb_controller->settings->get_setting('rtb-styling-layout') == 'contemporary' ){
+		wp_enqueue_style( 'rtb-contemporary-css', RTB_PLUGIN_URL . '/assets/css/contemporary.css' );
+		wp_enqueue_script( 'rtb-contemporary-js', RTB_PLUGIN_URL . '/assets/js/contemporary.js', array( 'jquery' ), '', true );
+	}
+	if( $rtb_controller->settings->get_setting('rtb-styling-layout') == 'columns' ){
+		wp_enqueue_style( 'rtb-columns-css', RTB_PLUGIN_URL . '/assets/css/columns.css' );
+		wp_enqueue_script( 'rtb-columns-js', RTB_PLUGIN_URL . '/assets/js/columns.js', array( 'jquery' ), '', true );
+	}
 
 	// Pass date and time format settings to the pickadate controls
 	global $rtb_controller;
@@ -186,6 +339,7 @@ function rtb_enqueue_assets() {
 				'schedule_closed' => $rtb_controller->settings->get_setting( 'schedule-closed' ),
 				'early_bookings' => is_admin() && current_user_can( 'manage_bookings' ) ? '' : $rtb_controller->settings->get_setting( 'early-bookings' ),
 				'late_bookings' => is_admin() && current_user_can( 'manage_bookings' ) ? '' : $rtb_controller->settings->get_setting( 'late-bookings' ),
+				'enable_max_reservations' => $rtb_controller->settings->get_setting( 'rtb-enable-max-tables' ),
 				'date_onload' => $rtb_controller->settings->get_setting( 'date-onload' ),
 				'time_interval' => $rtb_controller->settings->get_setting( 'time-interval' ),
 				'first_day' => $rtb_controller->settings->get_setting( 'week-start' ),
@@ -513,3 +667,83 @@ function rtb_print_element_class( $slug, $additional_classes = array() ) {
 
 }
 } // endif;
+
+
+/**
+ * Retrieve an array of custom `cffrtbField` objects
+ *
+ * @since 0.1
+ */
+if ( !function_exists( 'rtb_get_custom_fields' ) ) {
+function rtb_get_custom_fields() {
+
+	$fields = array();
+
+	// Avoid use of WP_Query here so that we don't tamper with the $post global.
+	// This function gets called during `init` in the admin area, before
+	// any $post global is setup, so wp_reset_postdata is unable to restore it
+	// to `null` after modifying it. This caused issues, such as overriding the
+	// date folder media uploads are saved into.
+	$posts = get_posts( array( 'post_type' => 'cffrtb_field', 'post_status' => 'publish', 'posts_per_page' => 1000 ) );
+
+	foreach ($posts as $post) {
+		$fields[] = new cffrtbField(
+			array(
+				'ID'	=> $post->ID,
+			)
+		);
+	}
+
+	return $fields;
+}
+}
+
+/**
+ * Retrieve the submitted request data for a custom field
+ *
+ * @lookup int|string field ID or slug
+ * @since 0.1
+ */
+if ( !function_exists( 'rtb_get_request_input' ) ) {
+function rtb_get_request_input( $lookup, $request ) {
+
+	// Retrieve slug from ID
+	if ( is_int( $lookup ) ) {
+		$post = get_post( $lookup );
+		$lookup = $post->post_name;
+	}
+
+	if ( empty( $request->custom_fields ) || !isset( $request->custom_fields[ $lookup ] ) ) {
+		return '';
+	}
+
+	return $request->custom_fields[ $lookup ];
+}
+}
+
+if ( !function_exists( 'rtb_add_custom_styling' ) ) {
+	function rtb_add_custom_styling() {
+		global $rtb_controller;
+		echo '<style>';
+			if ( $rtb_controller->settings->get_setting('rtb-styling-section-title-font-family') != '' ) { echo '.rtb-booking-form fieldset legend { font-family: \'' . $rtb_controller->settings->get_setting('rtb-styling-section-title-font-family') . '\' !important; }'; }
+			if ( $rtb_controller->settings->get_setting('rtb-styling-section-title-font-size') != '' ) { echo '.rtb-booking-form fieldset legend { font-size: ' . $rtb_controller->settings->get_setting('rtb-styling-section-title-font-size') . ' !important; }'; }
+			if ( $rtb_controller->settings->get_setting('rtb-styling-section-title-color') != '' ) { echo '.rtb-booking-form fieldset legend { color: ' . $rtb_controller->settings->get_setting('rtb-styling-section-title-color') . ' !important; }'; }
+			if ( $rtb_controller->settings->get_setting('rtb-styling-section-background-color') != '' ) { echo '.rtb-booking-form fieldset { background-color: ' . $rtb_controller->settings->get_setting('rtb-styling-section-background-color') . ' !important; }'; }
+			if ( $rtb_controller->settings->get_setting('rtb-styling-section-border-color') != '' ) { echo '.rtb-booking-form fieldset { border-color: ' . $rtb_controller->settings->get_setting('rtb-styling-section-border-color') . ' !important; }'; }
+			if ( $rtb_controller->settings->get_setting('rtb-styling-section-border-size') != '' ) { echo '.rtb-booking-form fieldset { border-width: ' . $rtb_controller->settings->get_setting('rtb-styling-section-border-size') . ' !important; }'; }
+			if ( $rtb_controller->settings->get_setting('rtb-styling-label-font-family') != '' ) { echo '.rtb-booking-form fieldset label, .rtb-booking-form .add-message a { font-family: \'' . $rtb_controller->settings->get_setting('rtb-styling-label-font-family') . '\' !important; }'; }
+			if ( $rtb_controller->settings->get_setting('rtb-styling-label-font-size') != '' ) { echo '.rtb-booking-form fieldset label { font-size: ' . $rtb_controller->settings->get_setting('rtb-styling-label-font-size') . ' !important; }'; }
+			if ( $rtb_controller->settings->get_setting('rtb-styling-label-color') != '' ) { echo '.rtb-booking-form fieldset label { color: ' . $rtb_controller->settings->get_setting('rtb-styling-label-color') . ' !important; }'; }
+			if ( $rtb_controller->settings->get_setting('rtb-styling-add-message-button-background-color') != '' ) { echo '.rtb-booking-form .add-message a { background-color: ' . $rtb_controller->settings->get_setting('rtb-styling-add-message-button-background-color') . ' !important; border-color: ' . $rtb_controller->settings->get_setting('rtb-styling-add-message-button-background-color') . ' !important; padding: 6px 12px !important; }'; }
+			if ( $rtb_controller->settings->get_setting('rtb-styling-add-message-button-background-hover-color') != '' ) { echo '.rtb-booking-form .add-message a:hover { background-color: ' . $rtb_controller->settings->get_setting('rtb-styling-add-message-button-background-hover-color') . ' !important; border-color: ' . $rtb_controller->settings->get_setting('rtb-styling-add-message-button-background-hover-color') . ' !important; }'; }
+			if ( $rtb_controller->settings->get_setting('rtb-styling-add-message-button-text-color') != '' ) { echo '.rtb-booking-form .add-message a { color: ' . $rtb_controller->settings->get_setting('rtb-styling-add-message-button-text-color') . ' !important; }'; }
+			if ( $rtb_controller->settings->get_setting('rtb-styling-add-message-button-text-hover-color') != '' ) { echo '.rtb-booking-form .add-message a:hover { color: ' . $rtb_controller->settings->get_setting('rtb-styling-add-message-button-text-hover-color') . ' !important; }'; }
+			if ( $rtb_controller->settings->get_setting('rtb-styling-request-booking-button-background-color') != '' ) { echo '.rtb-booking-form form button { background-color: ' . $rtb_controller->settings->get_setting('rtb-styling-request-booking-button-background-color') . ' !important; border-color: ' . $rtb_controller->settings->get_setting('rtb-styling-request-booking-button-background-color') . ' !important; padding: 13px 28px !important; }'; }
+			if ( $rtb_controller->settings->get_setting('rtb-styling-request-booking-button-background-hover-color') != '' ) { echo '.rtb-booking-form form button:hover { background-color: ' . $rtb_controller->settings->get_setting('rtb-styling-request-booking-button-background-hover-color') . ' !important; border-color: ' . $rtb_controller->settings->get_setting('rtb-styling-request-booking-button-background-hover-color') . ' !important; }'; }
+			if ( $rtb_controller->settings->get_setting('rtb-styling-request-booking-button-text-color') != '' ) { echo '.rtb-booking-form form button { color: ' . $rtb_controller->settings->get_setting('rtb-styling-request-booking-button-text-color') . ' !important; }'; }
+			if ( $rtb_controller->settings->get_setting('rtb-styling-request-booking-button-text-hover-color') != '' ) { echo '.rtb-booking-form form button:hover { color: ' . $rtb_controller->settings->get_setting('rtb-styling-request-booking-button-text-hover-color') . ' !important; }'; }
+		echo  '</style>';
+	}
+}
+
+

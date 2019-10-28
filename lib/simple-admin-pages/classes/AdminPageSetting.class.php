@@ -16,13 +16,14 @@
  * @package Simple Admin Pages
  */
 
-abstract class sapAdminPageSetting_2_1_2 {
+abstract class sapAdminPageSetting_2_2_0 {
 
 	// Page defaults
 	public $id; // used in form fields and database to track and store setting
 	public $title; // setting label
 	public $description; // optional description of the setting
 	public $value; // value of the setting, if a value exists
+	public $disabled = false; // whether a setting should be disabled
 
 	/**
 	 * An array of arguments accepted by add_settings_field.
@@ -248,7 +249,26 @@ abstract class sapAdminPageSetting_2_1_2 {
 
 		?>
 
-			<p class="description"><?php echo $this->description; ?></p>
+			<p class="description<?php echo ( $this->disabled ? ' disabled' : ''); ?>"><?php echo $this->description; ?></p>
+
+		<?php
+
+		}
+	}
+
+	/**
+	 * Display a disabled image for this section and possibly a link to upgrade
+	 * @since 2.0
+	 */
+	public function display_disabled() {
+
+		if ( $this->disabled and isset($this->disabled_image) ) {
+
+		?>
+
+			<?php echo ( isset($this->purchase_link ) ? "<a href='" . $this->purchase_link . "'>" : '' ); ?>
+			<div class="disabled"><img src='<?php echo $this->disabled_image; ?>;' /></div>
+			<?php echo ( isset($this->purchase_link ) ? "</a>" : '' ); ?>
 
 		<?php
 

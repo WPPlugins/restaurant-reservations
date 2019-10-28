@@ -1,11 +1,11 @@
 <?php
 /**
  * Plugin Name: Five Star Restaurant Reservations
- * Plugin URI: http://themeofthecrop.com
- * Description: Accept restaurant reservations and bookings online.
- * Version: 1.9.0
- * Author: Rustaurius
- * Author URI: https://profiles.wordpress.org/rustaurius/
+ * Plugin URI: http://www.fivestarplugins.com/plugins/five-star-restaurant-reservations/
+ * Description: Restaurant reservations made easy. Accept bookings online. Quickly confirm or reject reservations, send email notifications, set booking times and more.
+ * Version: 2.0.0
+ * Author: FiveStarPlugins
+ * Author URI: https://profiles.wordpress.org/fivestarplugins/
  * Text Domain: restaurant-reservations
  */
 if ( ! defined( 'ABSPATH' ) )
@@ -20,6 +20,12 @@ class rtbInit {
 	 * @todo support multiple forms per page
 	 */
 	public $form_rendered = false;
+
+	/**
+	* Set a flag which tracks whether the view bookings form has already been 
+	* rendered on the page. Only one form per page for now.
+	*/
+	public $display_bookings_form_rendered = false;
 
 	/**
 	 * An object which stores a booking request, or an empty object if
@@ -73,6 +79,7 @@ class rtbInit {
 		$this->bookings = new rtbAdminBookings();
 
 		// Load assets
+		add_action( 'admin_notices', array($this, 'display_header_area'));
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_admin_assets' ) );
 		add_action( 'wp_enqueue_scripts', array( $this, 'register_assets' ) );
 
@@ -84,6 +91,50 @@ class rtbInit {
 		require_once( RTB_PLUGIN_DIR . '/includes/Settings.class.php' );
 		$this->settings = new rtbSettings();
 
+		// Load plugin dashboard
+		require_once( RTB_PLUGIN_DIR . '/includes/Dashboard.class.php' );
+		new rtbDashboard();
+
+		// Load walk-through
+		require_once( RTB_PLUGIN_DIR . '/includes/InstallationWalkthrough.class.php' );
+		new rtbInstallationWalkthrough();
+		register_activation_hook( __FILE__, array( $this, 'run_walkthrough' ) );
+
+		// Create cron jobs for reminders and late arrivals
+		require_once( RTB_PLUGIN_DIR . '/includes/Cron.class.php' );
+		$this->cron = new rtbCron();
+		register_activation_hook( __FILE__, array( $this, 'cron_schedule_events' ) );
+		register_deactivation_hook( __FILE__, array( $this, 'cron_unschedule_events' ) );
+
+		// Handle AJAX actions
+		require_once( RTB_PLUGIN_DIR . '/includes/Ajax.class.php' );
+		$this->ajax = new rtbAJAX();
+
+		// Handle setting up exports
+		require_once( RTB_PLUGIN_DIR . '/includes/ExportHandler.class.php' );
+		$this->exports = new rtbExportHandler();
+
+		// Handle setting up exports
+		require_once( RTB_PLUGIN_DIR . '/includes/EmailTemplates.class.php' );
+		$this->email_templates = new rtbEmailTemplates();
+
+		// Load the custom fields
+		require_once( RTB_PLUGIN_DIR . '/includes/CustomFields.class.php' );
+		$this->custom_fields = new rtbCustomFields();
+
+		// Load in the custom fields controller
+		require_once( RTB_PLUGIN_DIR . '/includes/Field.Controller.class.php' );
+		require_once( RTB_PLUGIN_DIR . '/includes/Field.class.php' );
+		$this->fields = new rtbFieldController();
+
+		// Load the custom fields editor page
+		require_once( RTB_PLUGIN_DIR . '/includes/Editor.class.php' );
+		$this->editor = new cffrtbEditor();
+
+		// Load MailChimp integration
+		require_once( RTB_PLUGIN_DIR . '/includes/MailChimp.class.php' );
+		$this->mailchimp = new mcfrtbInit();
+
 		// Append booking form to a post's $content variable
 		add_filter( 'the_content', array( $this, 'append_to_content' ) );
 
@@ -93,15 +144,9 @@ class rtbInit {
 		// Add links to plugin listing
 		add_filter('plugin_action_links', array( $this, 'plugin_action_links' ), 10, 2);
 
-		// Load the license handling
-		if ( file_exists( RTB_PLUGIN_DIR . '/includes/Licenses.class.php' ) ) {
-			require_once( RTB_PLUGIN_DIR . '/includes/Licenses.class.php' );
-			$this->licenses = new rtbLicenses();
-		}
-
-		// Add the addons page
-		require_once( RTB_PLUGIN_DIR . '/includes/Addons.class.php' );
-		new rtbAddons();
+		// Load the plugin permissions
+		require_once( RTB_PLUGIN_DIR . '/includes/Permissions.class.php' );
+		$this->permissions = new rtbPermissions();
 
 		// Load integrations with other plugins
 		require_once( RTB_PLUGIN_DIR . '/includes/integrations/business-profile.php' );
@@ -134,6 +179,14 @@ class rtbInit {
 	public function load_textdomain() {
 		load_plugin_textdomain( 'restaurant-reservations', false, plugin_basename( dirname( __FILE__ ) ) . "/languages/" );
 	}
+
+	/**
+	 * Set a transient so that the walk-through gets run
+	 * @since 2.0
+	 */
+	public function run_walkthrough() {
+		set_transient('rtb-getting-started', true, 30);
+	} 
 
 	/**
 	 * Add a role to manage the bookings and add the capability to Editors,
@@ -173,22 +226,65 @@ class rtbInit {
 	 * @since 0.0.1
 	 */
 	function append_to_content( $content ) {
+		global $post;
 
 		if ( !is_main_query() || !in_the_loop() || post_password_required() ) {
 			return $content;
 		}
 
-		$booking_page = $this->settings->get_setting( 'booking-page' );
-		if ( empty( $booking_page ) ) {
-			return $content;
+		if ( $post->ID == $this->settings->get_setting( 'booking-page' ) ) {
+			return $content . rtb_print_booking_form();
 		}
 
-		global $post;
-		if ( $post->ID != $this->settings->get_setting( 'booking-page' ) ) {
-			return $content;
+		if ( $post->ID == $this->settings->get_setting( 'view-bookings-page' ) ) {
+
+			if ( $this->settings->get_setting( 'view-bookings-private' ) and ! is_user_logged_in() ) { return $content; }
+
+			$args = array();
+			if ( isset($_GET['date']) ) { $args['date'] = $_GET['date']; }
+
+			return $content . rtb_print_view_bookings_form( $args );
+		}
+		$view_bookings_page = $this->settings->get_setting( 'view-bookings-page' );
+
+		return $content;
+	}
+
+	/**
+	 * Adds in a menu bar for the plugin
+	 * @since 2.0
+	 */
+	public function display_header_area() {
+		global $rtb_controller, $post;
+
+		$screen = get_current_screen();
+		$screenID = $screen->id;
+		
+		if ( $screenID != 'bookings_page_rtb-settings' && $screenID != 'toplevel_page_rtb-bookings' && $screenID != 'bookings_page_rtb-dashboard' && $screenID !='bookings_page_cffrtb-editor' ) {return;}
+
+		if ( ! $rtb_controller->permissions->check_permission( 'styling' ) || get_option("RTB_Trial_Happening") == "Yes" ) {
+			echo "<a href='https://www.fivestarplugins.com/license-payment/?Selected=RTB&Quantity=1' class='rtb-temp-upgrade-banner' target='_blank'>Upgrade to the Premium Version!</a>";
 		}
 
-		return $content . rtb_print_booking_form();
+		include_once( ABSPATH . 'wp-admin/includes/plugin.php' );
+		if ( get_option( 'rtb-pro-was-active' ) > time() - 7*24*3600 ) {
+			echo "<div class='rtb-deactivate-pro'>";
+			echo "<p>We've combined the code base for the free and pro versions into one plugin file for easier management.</p>";
+			echo "<p>You still have access to the premium features you purchased.</p>";
+			echo "</div>";
+		}
+		
+		?>
+		<div class="rtb-admin-header-menu">
+			<h2 class="nav-tab-wrapper">
+			<a id="rtb-dash-mobile-menu-open" href="#" class="menu-tab nav-tab"><?php _e("MENU", 'restaurant-reservations'); ?><span id="rtb-dash-mobile-menu-down-caret">&nbsp;&nbsp;&#9660;</span><span id="rtb-dash-mobile-menu-up-caret">&nbsp;&nbsp;&#9650;</span></a>
+			<a id="dashboard-menu" href='admin.php?page=rtb-dashboard' class="menu-tab nav-tab <?php if ($screenID == 'bookings_page_rtb-dashboard') {echo 'nav-tab-active';}?>"><?php _e("Dashboard", 'restaurant-reservations'); ?></a>
+			<a id="bookings-menu" href='admin.php?page=rtb-bookings' class="menu-tab nav-tab <?php if ($screenID == 'toplevel_page_rtb-bookings') {echo 'nav-tab-active';}?>"><?php _e("Bookings", 'restaurant-reservations'); ?></a>
+			<a id="options-menu" href='admin.php?page=rtb-settings' class="menu-tab nav-tab <?php if ($screenID == 'bookings_page_rtb-settings') {echo 'nav-tab-active';}?>"><?php _e("Settings", 'restaurant-reservations'); ?></a>
+			<?php if ($rtb_controller->permissions->check_permission( 'custom_fields' ) ) { ?><a id="customfields-menu" href='admin.php?page=cffrtb-editor' class="menu-tab nav-tab <?php if ($screenID == 'bookings_page_cffrtb-editor') {echo 'nav-tab-active';}?>"><?php _e("Custom Fields", 'restaurant-reservations'); ?></a><?php } ?>
+			</h2>
+		</div>
+		<?php
 	}
 
 	/**
@@ -210,8 +306,11 @@ class rtbInit {
 		}
 
 		if ( $screen->base == 'toplevel_page_rtb-bookings' || $screen->base == $admin_page_hooks['rtb-bookings'] . '_page_rtb-settings' || $screen->base == $admin_page_hooks['rtb-bookings'] . '_page_rtb-addons' ) {
-			wp_enqueue_style( 'rtb-admin', RTB_PLUGIN_URL . '/assets/css/admin.css' );
+			wp_enqueue_style( 'rtb-admin-css', RTB_PLUGIN_URL . '/assets/css/admin.css' );
 			wp_enqueue_script( 'rtb-admin', RTB_PLUGIN_URL . '/assets/js/admin.js', array( 'jquery' ), '', true );
+			wp_enqueue_style( 'rtb-spectrum-css', RTB_PLUGIN_URL . '/assets/css/spectrum.css' );
+			wp_enqueue_script( 'rtb-spectrum-js', RTB_PLUGIN_URL . '/assets/js/spectrum.js', array( 'jquery' ), '', true );
+			wp_enqueue_script( 'rtb-admin-settings-js', RTB_PLUGIN_URL . '/assets/js/admin-settings.js', array( 'jquery' ), '', true );
 			wp_localize_script(
 				'rtb-admin',
 				'rtb_admin',
@@ -224,6 +323,7 @@ class rtbInit {
 					),
 					'banned_emails' => preg_split( '/\r\n|\r|\n/', (string) $rtb_controller->settings->get_setting( 'ban-emails' ) ),
 					'banned_ips' => preg_split( '/\r\n|\r|\n/', (string) $rtb_controller->settings->get_setting( 'ban-ips' ) ),
+					'export_url' => admin_url( '?action=ebfrtb-export' )
 				)
 			);
 		}
@@ -284,11 +384,27 @@ class rtbInit {
 
 		if ( $plugin == RTB_PLUGIN_FNAME ) {
 
-			$links['help'] = '<a href="http://doc.themeofthecrop.com/plugins/restaurant-reservations/?utm_source=Plugin&utm_medium=Plugin%Help&utm_campaign=Restaurant%20Reservations" title="' . __( 'View the help documentation for Restaurant Reservations', 'restaurant-reservations' ) . '">' . __( 'Help', 'restaurant-reservations' ) . '</a>';
+			$links['help'] = '<a href="http://doc.fivestarplugins.com/plugins/restaurant-reservations/?utm_source=Plugin&utm_medium=Plugin%Help&utm_campaign=Restaurant%20Reservations" title="' . __( 'View the help documentation for Restaurant Reservations', 'restaurant-reservations' ) . '">' . __( 'Help', 'restaurant-reservations' ) . '</a>';
 		}
 
 		return $links;
 
+	}
+
+	/**
+	 * Register the cron hook that the plugin uses
+	 * @since 2.0
+	 */
+	public function cron_schedule_events() {
+		$this->cron->schedule_events();
+	}
+
+	/**
+	 * Unregister the cron hook that the plugin uses
+	 * @since 2.0
+	 */
+	public function cron_unschedule_events() {
+		$this->cron->unschedule_events();
 	}
 
 }

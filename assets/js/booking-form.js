@@ -89,6 +89,7 @@ jQuery(document).ready(function ($) {
 							if ( Object.prototype.toString.call( time ) === "[object Date]" ) {
 								this.set( 'select', time );
 							}
+
 						}
 					}
 				});
@@ -181,8 +182,8 @@ jQuery(document).ready(function ($) {
 
 		var selected_date = new Date( rtb_booking_form.datepicker.get( 'select', 'yyyy/mm/dd' ) ),
 			selected_date_year = selected_date.getFullYear(),
-			selected_date_month = selected_date.getMonth(),
-			selected_date_date = selected_date.getDate(),
+			selected_date_month = ('0' + (selected_date.getMonth()+1)).slice(-2),
+			selected_date_date = ('0' + selected_date.getDate()).slice(-2),
 			current_date = new Date();
 
 		// Declaring the first element true inverts the timepicker settings. All
@@ -191,128 +192,146 @@ jQuery(document).ready(function ($) {
 		// See: http://amsul.ca/pickadate.js/time/#disable-times-all
 		var valid_times = [ rtb_booking_form.get_outer_time_range() ];
 
-		// Check if this date is an exception to the rules
-		if ( typeof rtb_pickadate.schedule_closed !== 'undefined' ) {
+		if ( rtb_pickadate.enable_max_reservations ) {
+			
+			var data = 'year=' + selected_date_year + '&month=' + selected_date_month + '&day=' + selected_date_date + '&action=rtb_get_available_time_slots';
+			jQuery.post( ajaxurl, data, function( response ) {
+				if ( ! response ) {
+					rtb_booking_form.timepicker.set( 'disable', true );
 
-			var excp_date = [];
-			var excp_start_date = [];
-			var excp_start_time = [];
-			var excp_end_date = [];
-			var excp_end_time = [];
-			for ( var closed_key in rtb_pickadate.schedule_closed ) {
-
-				excp_date = new Date( rtb_pickadate.schedule_closed[closed_key].date );
-				if ( excp_date.getFullYear() == selected_date_year &&
-						excp_date.getMonth() == selected_date_month &&
-						excp_date.getDate() == selected_date_date
-						) {
-
-					// Closed all day
-					if ( typeof rtb_pickadate.schedule_closed[closed_key].time == 'undefined' ) {
-						rtb_booking_form.timepicker.set( 'disable', [ true ] );
-
-						return;
-					}
-
-					if ( typeof rtb_pickadate.schedule_closed[closed_key].time.start !== 'undefined' ) {
-						excp_start_date = new Date( '1 January 2000 ' + rtb_pickadate.schedule_closed[closed_key].time.start );
-						excp_start_time = [ excp_start_date.getHours(), excp_start_date.getMinutes() ];
-					} else {
-						excp_start_time = [ 0, 0 ]; // Start of the day
-					}
-
-					if ( typeof rtb_pickadate.schedule_closed[closed_key].time.end !== 'undefined' ) {
-						excp_end_date = new Date( '1 January 2000 ' + rtb_pickadate.schedule_closed[closed_key].time.end );
-						excp_end_time = [ excp_end_date.getHours(), excp_end_date.getMinutes() ];
-					} else {
-						excp_end_time = [ 24, 0 ]; // End of the day
-					}
-
-					excp_start_time = rtb_booking_form.get_earliest_time( excp_start_time, selected_date, current_date );
-
-					valid_times.push( { from: excp_start_time, to: excp_end_time, inverted: true } );
+					return;
 				}
-			}
 
-			excp_date = excp_start_date = excp_start_time = excp_end_date = excp_end_time = null;
-
-			// Exit early if this date is an exception
-			if ( valid_times.length > 1 ) {
-				rtb_booking_form.timepicker.set( 'disable', valid_times );
-
-				return;
-			}
+				var additional_valid_times = jQuery.parseJSON( response );
+				var all_valid_times = valid_times.concat( additional_valid_times );
+				rtb_booking_form.timepicker.set( 'disable', all_valid_times );
+			});
 		}
 
-		// Get any rules which apply to this weekday
-		if ( typeof rtb_pickadate.schedule_open != 'undefined' ) {
-
-			var selected_date_weekday = selected_date.getDay();
-
-			var weekdays = {
-				sunday: 0,
-				monday: 1,
-				tuesday: 2,
-				wednesday: 3,
-				thursday: 4,
-				friday: 5,
-				saturday: 6,
-			};
-
-			var rule_start_date = [];
-			var rule_start_time = [];
-			var rule_end_date = [];
-			var rule_end_time = [];
-			for ( var open_key in rtb_pickadate.schedule_open ) {
-
-				if ( typeof rtb_pickadate.schedule_open[open_key].weekdays !== 'undefined' ) {
-					for ( var weekdays_key in rtb_pickadate.schedule_open[open_key].weekdays ) {
-						if ( weekdays[weekdays_key] == selected_date_weekday ) {
-
-							// Closed all day
-							if ( typeof rtb_pickadate.schedule_open[open_key].time == 'undefined' ) {
-								rtb_booking_form.timepicker.set( 'disable', [ true ] );
-
-								return;
+		else {
+			// Check if this date is an exception to the rules
+			if ( typeof rtb_pickadate.schedule_closed !== 'undefined' ) {
+	
+				var excp_date = [];
+				var excp_start_date = [];
+				var excp_start_time = [];
+				var excp_end_date = [];
+				var excp_end_time = [];
+				for ( var closed_key in rtb_pickadate.schedule_closed ) {
+	
+					excp_date = new Date( rtb_pickadate.schedule_closed[closed_key].date );
+					if ( excp_date.getFullYear() == selected_date_year &&
+							excp_date.getMonth() == selected_date_month &&
+							excp_date.getDate() == selected_date_date
+							) {
+	
+						// Closed all day
+						if ( typeof rtb_pickadate.schedule_closed[closed_key].time == 'undefined' ) {
+							rtb_booking_form.timepicker.set( 'disable', [ true ] );
+	
+							return;
+						}
+	
+						if ( typeof rtb_pickadate.schedule_closed[closed_key].time.start !== 'undefined' ) {
+							excp_start_date = new Date( '1 January 2000 ' + rtb_pickadate.schedule_closed[closed_key].time.start );
+							excp_start_time = [ excp_start_date.getHours(), excp_start_date.getMinutes() ];
+						} else {
+							excp_start_time = [ 0, 0 ]; // Start of the day
+						}
+	
+						if ( typeof rtb_pickadate.schedule_closed[closed_key].time.end !== 'undefined' ) {
+							excp_end_date = new Date( '1 January 2000 ' + rtb_pickadate.schedule_closed[closed_key].time.end );
+							excp_end_time = [ excp_end_date.getHours(), excp_end_date.getMinutes() ];
+						} else {
+							excp_end_time = [ 24, 0 ]; // End of the day
+						}
+	
+						excp_start_time = rtb_booking_form.get_earliest_time( excp_start_time, selected_date, current_date );
+	
+						valid_times.push( { from: excp_start_time, to: excp_end_time, inverted: true } );
+					}
+				}
+	
+				excp_date = excp_start_date = excp_start_time = excp_end_date = excp_end_time = null;
+	
+				// Exit early if this date is an exception
+				if ( valid_times.length > 1 ) {
+					rtb_booking_form.timepicker.set( 'disable', valid_times );
+	
+					return;
+				}
+			}
+	
+			// Get any rules which apply to this weekday
+			if ( typeof rtb_pickadate.schedule_open != 'undefined' ) {
+	
+				var selected_date_weekday = selected_date.getDay();
+	
+				var weekdays = {
+					sunday: 0,
+					monday: 1,
+					tuesday: 2,
+					wednesday: 3,
+					thursday: 4,
+					friday: 5,
+					saturday: 6,
+				};
+	
+				var rule_start_date = [];
+				var rule_start_time = [];
+				var rule_end_date = [];
+				var rule_end_time = [];
+				for ( var open_key in rtb_pickadate.schedule_open ) {
+	
+					if ( typeof rtb_pickadate.schedule_open[open_key].weekdays !== 'undefined' ) {
+						for ( var weekdays_key in rtb_pickadate.schedule_open[open_key].weekdays ) {
+							if ( weekdays[weekdays_key] == selected_date_weekday ) {
+	
+								// Closed all day
+								if ( typeof rtb_pickadate.schedule_open[open_key].time == 'undefined' ) {
+									rtb_booking_form.timepicker.set( 'disable', [ true ] );
+	
+									return;
+								}
+	
+								if ( typeof rtb_pickadate.schedule_open[open_key].time.start !== 'undefined' ) {
+									rule_start_date = new Date( '1 January 2000 ' + rtb_pickadate.schedule_open[open_key].time.start );
+									rule_start_time = [ rule_start_date.getHours(), rule_start_date.getMinutes() ];
+								} else {
+									rule_start_time = [ 0, 0 ]; // Start of the day
+								}
+	
+								if ( typeof rtb_pickadate.schedule_open[open_key].time.end !== 'undefined' ) {
+									rule_end_date = new Date( '1 January 2000 ' + rtb_pickadate.schedule_open[open_key].time.end );
+									rule_end_time = rtb_booking_form.get_latest_viable_time( rule_end_date.getHours(), rule_end_date.getMinutes() );
+								} else {
+									rule_end_time = [ 24, 0 ]; // End of the day
+								}
+	
+								rule_start_time = rtb_booking_form.get_earliest_time( rule_start_time, selected_date, current_date );
+	
+								valid_times.push( { from: rule_start_time, to: rule_end_time, inverted: true } );
+	
 							}
-
-							if ( typeof rtb_pickadate.schedule_open[open_key].time.start !== 'undefined' ) {
-								rule_start_date = new Date( '1 January 2000 ' + rtb_pickadate.schedule_open[open_key].time.start );
-								rule_start_time = [ rule_start_date.getHours(), rule_start_date.getMinutes() ];
-							} else {
-								rule_start_time = [ 0, 0 ]; // Start of the day
-							}
-
-							if ( typeof rtb_pickadate.schedule_open[open_key].time.end !== 'undefined' ) {
-								rule_end_date = new Date( '1 January 2000 ' + rtb_pickadate.schedule_open[open_key].time.end );
-								rule_end_time = rtb_booking_form.get_latest_viable_time( rule_end_date.getHours(), rule_end_date.getMinutes() );
-							} else {
-								rule_end_time = [ 24, 0 ]; // End of the day
-							}
-
-							rule_start_time = rtb_booking_form.get_earliest_time( rule_start_time, selected_date, current_date );
-
-							valid_times.push( { from: rule_start_time, to: rule_end_time, inverted: true } );
-
 						}
 					}
 				}
+	
+				rule_start_date = rule_start_time = rule_end_date = rule_end_time = null;
+	
+				// Pass any valid times located
+				if ( valid_times.length > 1 ) {
+					rtb_booking_form.timepicker.set( 'disable', valid_times );
+	
+					return;
+				}
+	
 			}
 
-			rule_start_date = rule_start_time = rule_end_date = rule_end_time = null;
-
-			// Pass any valid times located
-			if ( valid_times.length > 1 ) {
-				rtb_booking_form.timepicker.set( 'disable', valid_times );
-
-				return;
-			}
-
+			// Set it to always open if no rules have been defined
+			rtb_booking_form.timepicker.set( 'enable', true );
+			rtb_booking_form.timepicker.set( 'disable', false );
 		}
-
-		// Set it to always open if no rules have been defined
-		rtb_booking_form.timepicker.set( 'enable', true );
-		rtb_booking_form.timepicker.set( 'disable', false );
 
 		return;
 	};
@@ -400,3 +419,50 @@ jQuery(document).ready(function ($) {
 
 	rtb_booking_form.init();
 });
+
+// Functions for the 'View Bookings' shortcode
+jQuery(document).ready(function ($) {
+	jQuery('.rtb-view-bookings-form-date-selector').on('change', function() {
+		window.location.href = replaceUrlParam(window.location.href, 'date', jQuery(this).val());
+	});
+
+	jQuery('.rtb-edit-view-booking').on('click', function() {
+		jQuery('.rtb-view-bookings-form-confirmation-div, .rtb-view-bookings-form-confirmation-background-div').removeClass('rtb-hidden');
+
+		jQuery('.rtb-view-bookings-form-confirmation-div').data('bookingid', jQuery(this).data('bookingid'));
+
+		jQuery(this).prop('checked', false);
+	});
+
+	jQuery('.rtb-view-bookings-form-confirmation-accept').on('click', function() {
+		var booking_id = jQuery('.rtb-view-bookings-form-confirmation-div').data('bookingid');
+
+		var data = 'booking_id=' + booking_id + '&action=rtb_set_reservation_arrived';
+		jQuery.post(ajaxurl, data, function(response) {
+
+			if (response.success) {window.location.href = window.location.href}
+			else {jQuery('.rtb-view-bookings-form-confirmation-div').html(response.data.msg);}
+		});
+	});
+
+	jQuery('.rtb-view-bookings-form-confirmation-decline').on('click', function() {
+		jQuery('.rtb-view-bookings-form-confirmation-div, .rtb-view-bookings-form-confirmation-background-div').addClass('rtb-hidden');
+	});
+
+	jQuery('.rtb-view-bookings-form-confirmation-background-div').on('click', function() {
+		jQuery('.rtb-view-bookings-form-confirmation-div, .rtb-view-bookings-form-confirmation-background-div').addClass('rtb-hidden');
+	});
+});
+
+function replaceUrlParam(url, paramName, paramValue)
+{
+    if (paramValue == null) {
+        paramValue = '';
+    }
+    var pattern = new RegExp('\\b('+paramName+'=).*?(&|#|$)');
+    if (url.search(pattern)>=0) {
+        return url.replace(pattern,'$1' + paramValue + '$2');
+    }
+    url = url.replace(/[?#]$/,'');
+    return url + (url.indexOf('?')>0 ? '&' : '?') + paramName + '=' + paramValue;
+}

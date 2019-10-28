@@ -89,10 +89,20 @@ class rtbSettings {
 
 		$this->defaults = array(
 
+			'auto-confirm-max-party-size'	=> 1,
+			'rtb-dining-block-length'		=> '120_minutes',
 			'success-message'				=> _x( 'Thanks, your booking request is waiting to be confirmed. Updates will be sent to the email address you provided.', 'restaurant-reservations' ),
 			'date-format'					=> _x( 'mmmm d, yyyy', 'Default date format for display. Must match formatting rules at http://amsul.ca/pickadate.js/date/#formats', 'restaurant-reservations' ),
 			'time-format'					=> _x( 'h:i A', 'Default time format for display. Must match formatting rules at http://amsul.ca/pickadate.js/time/#formats', 'restaurant-reservations' ),
 			'time-interval'					=> _x( '30', 'Default interval in minutes when selecting a time.', 'restaurant-reservations' ),
+
+			// Export defaults
+			'ebfrtb-paper-size' 			=> 'A4',
+			'ebfrtb-pdf-lib' 				=> 'mpdf',
+			'ebfrtb-csv-date-format' 		=> get_option( 'date_format' ) . ' ' . get_option( 'time_format' ),
+
+			// MailChimp defaults
+			'mc-optprompt' 					=> __( 'Sign up for our mailing list.', 'restaurant-reservations' ),
 
 			// Email address where admin notifications should be sent
 			'admin-email-address'			=> get_option( 'admin_email' ),
@@ -171,7 +181,45 @@ Sorry, we could not accomodate your booking request. We\'re full or not open at 
 &nbsp;
 
 <em>This message was sent by {site_link} on {current_time}.</em>',
-				'Default email sent to users when they make a new booking request. The tags in {brackets} will be replaced by the appropriate content and should be left in place. HTML is allowed, but be aware that many email clients do not handle HTML very well.',
+				'Default email sent to users when their booking request is rejected. The tags in {brackets} will be replaced by the appropriate content and should be left in place. HTML is allowed, but be aware that many email clients do not handle HTML very well.',
+				'restaurant-reservations'
+			),
+
+// Email template sent to a user when a booking request is rejected
+			'subject-reminder-user'			=> sprintf( _x( 'Reminder: Your reservation at %s', 'Default email subject sent to user as a reminder about for their booking. %s will be replaced by the website name', 'restaurant-reservations' ), get_bloginfo( 'name' ) ),
+			'template-reminder-user'		=> _x( 'Hi {user_name},
+
+You have a reservation with the following details:
+
+{date}
+{user_name}
+{party} people
+
+If you won\'t be able to make it or need to modify your reservation, please let us know.
+
+&nbsp;
+
+<em>This message was sent by {site_link} on {current_time}.</em>',
+				'Default email sent to users as a reminder about their booking request. The tags in {brackets} will be replaced by the appropriate content and should be left in place. HTML is allowed, but be aware that many email clients do not handle HTML very well.',
+				'restaurant-reservations'
+			),
+
+// Email template sent to a user when a booking request is rejected
+			'subject-late-user'			=> sprintf( _x( 'You\'re late for your booking at %s', 'Default email subject sent to user when they are late for their booking. %s will be replaced by the website name', 'restaurant-reservations' ), get_bloginfo( 'name' ) ),
+			'template-late-user'		=> _x( 'Hi {user_name},
+
+You previously made a reservation with the following details:
+
+{date}
+{user_name}
+{party} people
+
+If you won\'t be able to make it, please let us know so that we can release your table to other guests.
+
+&nbsp;
+
+<em>This message was sent by {site_link} on {current_time}.</em>',
+				'Default email sent to users when they are late for their booking request. The tags in {brackets} will be replaced by the appropriate content and should be left in place. HTML is allowed, but be aware that many email clients do not handle HTML very well.',
 				'restaurant-reservations'
 			),
 
@@ -217,11 +265,12 @@ Sorry, we could not accomodate your booking request. We\'re full or not open at 
 	 * @sa https://github.com/NateWr/simple-admin-pages
 	 */
 	public function load_settings_panel() {
+		global $rtb_controller;
 
 		require_once( RTB_PLUGIN_DIR . '/lib/simple-admin-pages/simple-admin-pages.php' );
 		$sap = sap_initialize_library(
 			$args = array(
-				'version'       => '2.1.2',
+				'version'       => '2.2.0',
 				'lib_url'       => RTB_PLUGIN_URL . '/lib/simple-admin-pages/',
 			)
 		);
@@ -235,214 +284,16 @@ Sorry, we could not accomodate your booking request. We\'re full or not open at 
 				'parent_menu'	=> 'rtb-bookings',
 				'description'   => '',
 				'capability'    => 'manage_options',
-				'default_tab'   => 'rtb-general',
+				'default_tab'   => 'rtb-schedule-tab',
 			)
 		);
 
 		$sap->add_section(
 			'rtb-settings',
 			array(
-				'id'            => 'rtb-general',
-				'title'         => __( 'General', 'restaurant-reservations' ),
+				'id'            => 'rtb-schedule-tab',
+				'title'         => __( 'Booking Schedule', 'restaurant-reservations' ),
 				'is_tab'		=> true,
-			)
-		);
-
-		$sap->add_setting(
-			'rtb-settings',
-			'rtb-general',
-			'post',
-			array(
-				'id'            => 'booking-page',
-				'title'         => __( 'Booking Page', 'restaurant-reservations' ),
-				'description'   => __( 'Select a page on your site to automatically display the booking form and confirmation message.', 'restaurant-reservations' ),
-				'blank_option'	=> true,
-				'args'			=> array(
-					'post_type' 		=> 'page',
-					'posts_per_page'	=> -1,
-					'post_status'		=> 'publish',
-				),
-			)
-		);
-
-		$sap->add_setting(
-			'rtb-settings',
-			'rtb-general',
-			'select',
-			array(
-				'id'            => 'party-size-min',
-				'title'         => __( 'Min Party Size', 'restaurant-reservations' ),
-				'description'   => __( 'Set a minimum allowed party size for bookings.', 'restaurant-reservations' ),
-				'blank_option'	=> false,
-				'options'       => $this->get_party_size_setting_options( false ),
-			)
-		);
-
-		$sap->add_setting(
-			'rtb-settings',
-			'rtb-general',
-			'select',
-			array(
-				'id'            => 'party-size',
-				'title'         => __( 'Max Party Size', 'restaurant-reservations' ),
-				'description'   => __( 'Set a maximum allowed party size for bookings.', 'restaurant-reservations' ),
-				'blank_option'	=> false,
-				'options'       => $this->get_party_size_setting_options(),
-			)
-		);
-
-		$sap->add_setting(
-			'rtb-settings',
-			'rtb-general',
-			'select',
-			array(
-				'id'            => 'require-phone',
-				'title'         => __( 'Require Phone', 'restaurant-reservations' ),
-				'description'   => __( "Don't accept booking requests without a phone number.", 'restaurant-reservations' ),
-				'blank_option'	=> false,
-				'options'       => array(
-					'' => __( 'No', 'restaurant-reservations' ),
-					'1' => __( 'Yes', 'restaurant-reservations' ),
-				),
-			)
-		);
-
-		$sap->add_setting(
-			'rtb-settings',
-			'rtb-general',
-			'textarea',
-			array(
-				'id'			=> 'success-message',
-				'title'			=> __( 'Success Message', 'restaurant-reservations' ),
-				'description'	=> __( 'Enter the message to display when a booking request is made.', 'restaurant-reservations' ),
-				'placeholder'	=> $this->defaults['success-message'],
-			)
-		);
-
-		$sap->add_section(
-			'rtb-settings',
-			array(
-				'id'            => 'rtb-booking-form',
-				'title'         => __( 'Booking Form', 'restaurant-reservations' ),
-				'tab'	          => 'rtb-general',
-			)
-		);
-
-		$sap->add_setting(
-			'rtb-settings',
-			'rtb-booking-form',
-			'text',
-			array(
-				'id'            => 'date-format',
-				'title'         => __( 'Date Format', 'restaurant-reservations' ),
-				'description'   => sprintf( __( 'Define how the date is formatted on the booking form. %sFormatting rules%s. This only changes the format on the booking form. To change the date format in notification messages, modify your general %sWordPress Settings%s.', 'restaurant-reservations' ), '<a href="http://amsul.ca/pickadate.js/date/#formats">', '</a>', '<a href="' . admin_url( 'options-general.php' ) . '">', '</a>' ),
-				'placeholder'	=> $this->defaults['date-format'],
-			)
-		);
-
-		$sap->add_setting(
-			'rtb-settings',
-			'rtb-booking-form',
-			'text',
-			array(
-				'id'            => 'time-format',
-				'title'         => __( 'Time Format', 'restaurant-reservations' ),
-				'description'   => sprintf( __( 'Define how the time is formatted on the booking form. %sFormatting rules%s. This only changes the format on the booking form. To change the time format in notification messages, modify your general %sWordPress Settings%s.', 'restaurant-reservations' ), '<a href="http://amsul.ca/pickadate.js/time/#formats">', '</a>', '<a href="' . admin_url( 'options-general.php' ) . '">', '</a>' ),
-				'placeholder'	=> $this->defaults['time-format'],
-			)
-		);
-
-		// Add i8n setting for pickadate if the frontend assets are to be loaded
-		if ( apply_filters( 'rtb-load-frontend-assets', true ) ) {
-			$sap->add_setting(
-				'rtb-settings',
-				'rtb-general',
-				'select',
-				array(
-					'id'            => 'i8n',
-					'title'         => __( 'Language', 'restaurant-reservations' ),
-					'description'   => __( 'Select a language to use for the booking form datepicker if it is different than your WordPress language setting.', 'restaurant-reservations' ),
-					'options'		=> $this->supported_i8n,
-				)
-			);
-		}
-
-		$sap->add_section(
-			'rtb-settings',
-			array(
-				'id'            => 'rtb-security',
-				'title'         => __( 'Security', 'restaurant-reservations' ),
-				'tab'	          => 'rtb-general',
-			)
-		);
-
-		$sap->add_setting(
-			'rtb-settings',
-			'rtb-security',
-			'textarea',
-			array(
-				'id'			=> 'ban-emails',
-				'title'			=> __( 'Banned Email Addresses', 'restaurant-reservations' ),
-				'description'	=> __( 'You can block bookings from specific email addresses. Enter each email address on a separate line.', 'restaurant-reservations' ),
-			)
-		);
-
-		$sap->add_setting(
-			'rtb-settings',
-			'rtb-security',
-			'textarea',
-			array(
-				'id'			=> 'ban-ips',
-				'title'			=> __( 'Banned IP Addresses', 'restaurant-reservations' ),
-				'description'	=> __( 'You can block bookings from specific IP addresses. Enter each IP address on a separate line. Be aware that many internet providers rotate their IP address assignments, so an IP address may accidentally refer to a different user. Also, if you block an IP address used by a public connection, such as cafe WIFI, a public library, or a university network, you may inadvertantly block several people.', 'restaurant-reservations' ),
-			)
-		);
-
-		$sap->add_section(
-			'rtb-settings',
-			array(
-				'id'            => 'rtb-privacy',
-				'title'         => __( 'Privacy', 'restaurant-reservations' ),
-				'tab'	          => 'rtb-general',
-			)
-		);
-
-		$sap->add_setting(
-			'rtb-settings',
-			'rtb-privacy',
-			'toggle',
-			array(
-				'id'			=> 'require-consent',
-				'title'			=> __( 'Require Consent', 'restaurant-reservations' ),
-				'label'			=> __( 'Require customers to consent to the collection of their details when making a booking. This may be required to comply with privacy laws in your country.', 'restaurant-reservations' )
-			)
-		);
-
-		$sap->add_setting(
-			'rtb-settings',
-			'rtb-privacy',
-			'textarea',
-			array(
-				'id'			=> 'consent-statement',
-				'title'			=> __( 'Consent Statement', 'restaurant-reservations' ),
-				'description'	=> __( 'Enter the statement you would like customers to confirm when making a booking.', 'restaurant-reservations' ),
-			)
-		);
-
-		$sap->add_setting(
-			'rtb-settings',
-			'rtb-privacy',
-			'post',
-			array(
-				'id'            => 'privacy-page',
-				'title'         => __( 'Privacy Statement Page', 'restaurant-reservations' ),
-				'description'   => __( 'Select a page on your site which contains a privacy statement. If selected, it will be linked to in your consent statement.', 'restaurant-reservations' ),
-				'blank_option'	=> true,
-				'args'			=> array(
-					'post_type' 		=> 'page',
-					'posts_per_page'	=> -1,
-					'post_status'		=> 'publish',
-				),
 			)
 		);
 
@@ -450,8 +301,8 @@ Sorry, we could not accomodate your booking request. We\'re full or not open at 
 			'rtb-settings',
 			array(
 				'id'            => 'rtb-schedule',
-				'title'         => __( 'Booking Schedule', 'restaurant-reservations' ),
-				'is_tab'		=> true,
+				'title'         => __( 'Scheduling Options', 'restaurant-reservations' ),
+				'tab'	          => 'rtb-schedule-tab',
 			)
 		);
 
@@ -620,9 +471,521 @@ Sorry, we could not accomodate your booking request. We\'re full or not open at 
 		$sap->add_section(
 			'rtb-settings',
 			array(
-				'id'            => 'rtb-notifications',
+				'id'            => 'rtb-basic',
+				'title'         => __( 'Basic', 'restaurant-reservations' ),
+				'is_tab'		=> true,
+			)
+		);
+
+		$sap->add_section(
+			'rtb-settings',
+			array(
+				'id'            => 'rtb-general',
+				'title'         => __( 'General', 'restaurant-reservations' ),
+				'tab'	          => 'rtb-basic',
+			)
+		);
+
+		$sap->add_setting(
+			'rtb-settings',
+			'rtb-general',
+			'post',
+			array(
+				'id'            => 'booking-page',
+				'title'         => __( 'Booking Page', 'restaurant-reservations' ),
+				'description'   => __( 'Select a page on your site to automatically display the booking form and confirmation message.', 'restaurant-reservations' ),
+				'blank_option'	=> true,
+				'args'			=> array(
+					'post_type' 		=> 'page',
+					'posts_per_page'	=> -1,
+					'post_status'		=> 'publish',
+				),
+			)
+		);
+
+		$sap->add_setting(
+			'rtb-settings',
+			'rtb-general',
+			'select',
+			array(
+				'id'            => 'party-size-min',
+				'title'         => __( 'Min Party Size', 'restaurant-reservations' ),
+				'description'   => __( 'Set a minimum allowed party size for bookings.', 'restaurant-reservations' ),
+				'blank_option'	=> false,
+				'options'       => $this->get_party_size_setting_options( false ),
+			)
+		);
+
+		$sap->add_setting(
+			'rtb-settings',
+			'rtb-general',
+			'select',
+			array(
+				'id'            => 'party-size',
+				'title'         => __( 'Max Party Size', 'restaurant-reservations' ),
+				'description'   => __( 'Set a maximum allowed party size for bookings.', 'restaurant-reservations' ),
+				'blank_option'	=> false,
+				'options'       => $this->get_party_size_setting_options(),
+			)
+		);
+
+		$sap->add_setting(
+			'rtb-settings',
+			'rtb-general',
+			'select',
+			array(
+				'id'            => 'auto-confirm-max-party-size',
+				'title'         => __( 'Automatically Confirm Below Party Size', 'restaurant-reservations' ),
+				'description'   => __( 'Set a maximum party size below which all bookings will be automatically confirmed.', 'restaurant-reservations' ),
+				'blank_option'	=> false,
+				'default' 		=> $this->defaults['auto-confirm-max-party-size'],
+				'options'       => $this->get_party_size_setting_options( false ),
+			)
+		);
+
+		$sap->add_setting(
+			'rtb-settings',
+			'rtb-general',
+			'select',
+			array(
+				'id'            => 'require-phone',
+				'title'         => __( 'Require Phone', 'restaurant-reservations' ),
+				'description'   => __( "Don't accept booking requests without a phone number.", 'restaurant-reservations' ),
+				'blank_option'	=> false,
+				'options'       => array(
+					'' => __( 'No', 'restaurant-reservations' ),
+					'1' => __( 'Yes', 'restaurant-reservations' ),
+				),
+			)
+		);
+
+		$sap->add_setting(
+			'rtb-settings',
+			'rtb-general',
+			'textarea',
+			array(
+				'id'			=> 'success-message',
+				'title'			=> __( 'Success Message', 'restaurant-reservations' ),
+				'description'	=> __( 'Enter the message to display when a booking request is made.', 'restaurant-reservations' ),
+				'placeholder'	=> $this->defaults['success-message'],
+			)
+		);
+
+		$sap->add_section(
+			'rtb-settings',
+			array(
+				'id'            => 'rtb-booking-form',
+				'title'         => __( 'Booking Form', 'restaurant-reservations' ),
+				'tab'	          => 'rtb-basic',
+			)
+		);
+
+		$sap->add_setting(
+			'rtb-settings',
+			'rtb-booking-form',
+			'text',
+			array(
+				'id'            => 'date-format',
+				'title'         => __( 'Date Format', 'restaurant-reservations' ),
+				'description'   => sprintf( __( 'Define how the date is formatted on the booking form. %sFormatting rules%s. This only changes the format on the booking form. To change the date format in notification messages, modify your general %sWordPress Settings%s.', 'restaurant-reservations' ), '<a href="http://amsul.ca/pickadate.js/date/#formats">', '</a>', '<a href="' . admin_url( 'options-general.php' ) . '">', '</a>' ),
+				'placeholder'	=> $this->defaults['date-format'],
+			)
+		);
+
+		$sap->add_setting(
+			'rtb-settings',
+			'rtb-booking-form',
+			'text',
+			array(
+				'id'            => 'time-format',
+				'title'         => __( 'Time Format', 'restaurant-reservations' ),
+				'description'   => sprintf( __( 'Define how the time is formatted on the booking form. %sFormatting rules%s. This only changes the format on the booking form. To change the time format in notification messages, modify your general %sWordPress Settings%s.', 'restaurant-reservations' ), '<a href="http://amsul.ca/pickadate.js/time/#formats">', '</a>', '<a href="' . admin_url( 'options-general.php' ) . '">', '</a>' ),
+				'placeholder'	=> $this->defaults['time-format'],
+			)
+		);
+
+		// Add i8n setting for pickadate if the frontend assets are to be loaded
+		if ( apply_filters( 'rtb-load-frontend-assets', true ) ) {
+			$sap->add_setting(
+				'rtb-settings',
+				'rtb-general',
+				'select',
+				array(
+					'id'            => 'i8n',
+					'title'         => __( 'Language', 'restaurant-reservations' ),
+					'description'   => __( 'Select a language to use for the booking form datepicker if it is different than your WordPress language setting.', 'restaurant-reservations' ),
+					'options'		=> $this->supported_i8n,
+				)
+			);
+		}
+
+		$sap->add_section(
+			'rtb-settings',
+			array(
+				'id'            => 'rtb-security',
+				'title'         => __( 'Security', 'restaurant-reservations' ),
+				'tab'	          => 'rtb-basic',
+			)
+		);
+
+		$sap->add_setting(
+			'rtb-settings',
+			'rtb-security',
+			'textarea',
+			array(
+				'id'			=> 'ban-emails',
+				'title'			=> __( 'Banned Email Addresses', 'restaurant-reservations' ),
+				'description'	=> __( 'You can block bookings from specific email addresses. Enter each email address on a separate line.', 'restaurant-reservations' ),
+			)
+		);
+
+		$sap->add_setting(
+			'rtb-settings',
+			'rtb-security',
+			'textarea',
+			array(
+				'id'			=> 'ban-ips',
+				'title'			=> __( 'Banned IP Addresses', 'restaurant-reservations' ),
+				'description'	=> __( 'You can block bookings from specific IP addresses. Enter each IP address on a separate line. Be aware that many internet providers rotate their IP address assignments, so an IP address may accidentally refer to a different user. Also, if you block an IP address used by a public connection, such as cafe WIFI, a public library, or a university network, you may inadvertantly block several people.', 'restaurant-reservations' ),
+			)
+		);
+
+		$sap->add_section(
+			'rtb-settings',
+			array(
+				'id'            => 'rtb-privacy',
+				'title'         => __( 'Privacy', 'restaurant-reservations' ),
+				'tab'	          => 'rtb-basic',
+			)
+		);
+
+		$sap->add_setting(
+			'rtb-settings',
+			'rtb-privacy',
+			'toggle',
+			array(
+				'id'			=> 'require-consent',
+				'title'			=> __( 'Require Consent', 'restaurant-reservations' ),
+				'description'			=> __( 'Require customers to consent to the collection of their details when making a booking. This may be required to comply with privacy laws in your country.', 'restaurant-reservations' )
+			)
+		);
+
+		$sap->add_setting(
+			'rtb-settings',
+			'rtb-privacy',
+			'textarea',
+			array(
+				'id'			=> 'consent-statement',
+				'title'			=> __( 'Consent Statement', 'restaurant-reservations' ),
+				'description'	=> __( 'Enter the statement you would like customers to confirm when making a booking.', 'restaurant-reservations' ),
+			)
+		);
+
+		$sap->add_setting(
+			'rtb-settings',
+			'rtb-privacy',
+			'post',
+			array(
+				'id'            => 'privacy-page',
+				'title'         => __( 'Privacy Statement Page', 'restaurant-reservations' ),
+				'description'   => __( 'Select a page on your site which contains a privacy statement. If selected, it will be linked to in your consent statement.', 'restaurant-reservations' ),
+				'blank_option'	=> true,
+				'args'			=> array(
+					'post_type' 		=> 'page',
+					'posts_per_page'	=> -1,
+					'post_status'		=> 'publish',
+				),
+			)
+		);
+
+		if ( ! $rtb_controller->permissions->check_permission('premium_view_bookings') ) {
+			$premium_view_bookings_permissions = array(
+				'disabled'		=> true,
+				'disabled_image'=> 'https://www.etoilewebdesign.com/wp-content/uploads/2018/06/Logo-White-Filled40-px.png',
+				'purchase_link'	=> 'https://www.fivestarplugins.com/plugins/five-star-restaurant-reservations/'
+			);
+		}
+		else { $premium_view_bookings_permissions = array(); }
+
+		if ( ! $rtb_controller->permissions->check_permission('premium_table_restrictions') ) {
+			$premium_table_restrictions_permissions = array(
+				'disabled'		=> true,
+				'disabled_image'=> 'https://www.etoilewebdesign.com/wp-content/uploads/2018/06/Logo-White-Filled40-px.png',
+				'purchase_link'	=> 'https://www.fivestarplugins.com/plugins/five-star-restaurant-reservations/'
+			);
+		}
+		else { $premium_table_restrictions_permissions = array(); }
+
+		$sap->add_section(
+			'rtb-settings',
+			array(
+				'id'            => 'rtb-premium',
+				'title'         => __( 'Premium', 'restaurant-reservations' ),
+				'is_tab'		=> true,
+			)
+		);
+
+		$sap->add_section(
+			'rtb-settings',
+			array_merge( 
+				array(
+					'id'            => 'rtb-view-bookings-form',
+					'title'         => __( 'View Bookings Form', 'restaurant-reservations' ),
+					'tab'	          => 'rtb-premium',
+				),
+				$premium_view_bookings_permissions
+			)
+		);
+		$sap->add_setting(
+			'rtb-settings',
+			'rtb-view-bookings-form',
+			'post',
+			array(
+				'id'            => 'view-bookings-page',
+				'title'         => __( 'View Bookings Page', 'restaurant-reservations' ),
+				'description'   => __( 'Select a page on your site to automatically display the view bookings form. Useful for restaurant staff checking guests in as they arrive.', 'restaurant-reservations' ),
+				'blank_option'	=> true,
+				'args'			=> array(
+					'post_type' 		=> 'page',
+					'posts_per_page'	=> -1,
+					'post_status'		=> 'publish',
+				),
+			)
+		);
+		$sap->add_setting(
+			'rtb-settings',
+			'rtb-view-bookings-form',
+			'toggle',
+			array(
+				'id'			=> 'view-bookings-private',
+				'title'			=> __( 'Keep View Bookings Private', 'restaurant-reservations' ),
+				'description'			=> __( 'Only display the view bookings form to visitors who are logged in to your site.', 'restaurant-reservations' )
+			)
+		);
+		$sap->add_setting(
+			'rtb-settings',
+			'rtb-view-bookings-form',
+			'toggle',
+			array(
+				'id'			=> 'view-bookings-arrivals',
+				'title'			=> __( 'Check In Arrivals', 'restaurant-reservations' ),
+				'description'			=> __( 'Allow guests to be checked in as they arrive. This is necessary for late arrival reminders to work correctly.', 'restaurant-reservations' )
+			)
+		);
+
+		$sap->add_section(
+			'rtb-settings',
+			array_merge(
+				array(
+					'id'            => 'rtb-table-seat-assignments',
+					'title'         => __( 'Table/Seat Restrictions', 'restaurant-reservations' ),
+					'tab'	          => 'rtb-premium',
+				),
+				$premium_table_restrictions_permissions
+			)
+		);
+		$sap->add_setting(
+			'rtb-settings',
+			'rtb-table-seat-assignments',
+			'count',
+			array(
+				'id'			=> 'rtb-dining-block-length',
+				'title'			=> __( 'Dining Block Length', 'restaurant-reservations' ),
+				'description'			=> __( 'How long does a meal generally last? This setting affects a table and/or seat unavailable for after someone makes a reservation.', 'restaurant-reservations' ),
+				'default'		=> $this->defaults['rtb-dining-block-length'],
+				'blank_option'	=> false,
+				'min_value'		=> 10,
+				'max_value'		=> 240,
+				'increment'		=> 5,
+				'units'			=> array( 'minutes' => 'Minutes' )
+			)
+		);
+		$sap->add_setting(
+			'rtb-settings',
+			'rtb-table-seat-assignments',
+			'toggle',
+			array(
+				'id'			=> 'rtb-enable-max-tables',
+				'title'			=> __( 'Enable Max Reservations', 'restaurant-reservations' ),
+				'description'			=> __( 'Only allow a certain number of reservations (set below) during a specific time. Once the maximum number of reservations has been reached, visitors will only be able to select other reservation times.', 'restaurant-reservations' )
+			)
+		);
+		$sap->add_setting(
+			'rtb-settings',
+			'rtb-table-seat-assignments',
+			'count',
+			array(
+				'id'			=> 'rtb-max-tables-count',
+				'title'			=> __( 'Max Reservations', 'restaurant-reservations' ),
+				'description'			=> __( 'How many reservations, if enabled above, should be allowed at the same time? Set dining block length setting above to change how long a meal typically lasts.', 'restaurant-reservations' ),
+				'min_value'		=> 1,
+				'max_value'		=> 100,
+				'increment'		=> 1
+			)
+		);
+		$sap->add_setting(
+			'rtb-settings',
+			'rtb-table-seat-assignments',
+			'count',
+			array(
+				'id'			=> 'auto-confirm-max-reservations',
+				'title'         => __( 'Automatically Confirm Below Reservation Number', 'restaurant-reservations' ),
+				'description'   => __( 'Set a maximum number of reservations at one time below which all bookings will be automatically confirmed.', 'restaurant-reservations' ),
+				'min_value'		=> 1,
+				'max_value'		=> 100,
+				'increment'		=> 1
+			)
+		);
+		$sap->add_setting(
+			'rtb-settings',
+			'rtb-table-seat-assignments',
+			'count',
+			array(
+				'id'			=> 'auto-confirm-max-seats',
+				'title'         => __( 'Automatically Confirm Below Seats Number', 'restaurant-reservations' ),
+				'description'   => __( 'Set a maximum number of seats at one time below which all bookings will be automatically confirmed.', 'restaurant-reservations' ),
+				'min_value'		=> 1,
+				'max_value'		=> 400,
+				'increment'		=> 1
+			)
+		);
+
+		if ( ! $rtb_controller->permissions->check_permission('mailchimp') ) {
+			$mailchimp_permissions = array(
+				'disabled'		=> true,
+				'disabled_image'=> 'https://www.etoilewebdesign.com/wp-content/uploads/2018/06/Logo-White-Filled40-px.png',
+				'purchase_link'	=> 'https://www.fivestarplugins.com/plugins/five-star-restaurant-reservations/'
+			);
+		}
+		else { $mailchimp_permissions = array(); }
+
+		$sap->add_section(
+			'rtb-settings',
+			array_merge(
+				array(
+					'id'            => 'rtb-mailchimp',
+					'title'         => __( 'MailChimp', 'restaurant-reservations' ),
+					'tab'	        => 'rtb-premium',
+				),
+				$mailchimp_permissions
+			)
+		);
+
+		// MailChimp API key
+		$sap->add_setting(
+			'rtb-settings',
+			'rtb-mailchimp',
+			'mcapikey',
+			array(
+				'id'            => 'mc-apikey',
+				'title'         => __( 'MailChimp API Key', 'restaurant-reservations' ),
+				'description'   => '<a href="https://admin.mailchimp.com/account/api/" target="_blank">' . __( 'Retrieve or create an API key for your MailChimp account', 'restaurant-reservations' ) . '</a>',
+				'placeholder'	=> __( 'API Key', 'restaurant-reservations' ),
+				'string_status_connected'	=> __( 'Connected', 'restaurant-reservations' ),
+				'string_status_error'		=> __( 'Invalid Key', 'restaurant-reservations' ),
+			)
+		);
+
+		// Don't show the settings until an API key has been successfully entered
+		if ( $rtb_controller->mailchimp->status === true ) {
+
+			// MailChimp list and merge fields
+			$sap->add_setting(
+				'rtb-settings',
+				'rtb-mailchimp',
+				'mclistmerge',
+				array(
+					'id'            => 'mc-lists',
+					'title'         => __( 'Subscribe List', 'restaurant-reservations' ),
+					'description'   => __( 'New booking requests will be subscribed to this list.', 'restaurant-reservations' ),
+					'fields'		=> $rtb_controller->mailchimp->merge_fields,
+					'string_loading'	=> __( 'Loading...', 'restaurant-reservations' ),
+				)
+			);
+
+			// Opt-out Option
+			$sap->add_setting(
+				'rtb-settings',
+				'rtb-mailchimp',
+				'select',
+				array(
+					'id'            => 'mc-optout',
+					'title'         => __( 'Opt-in', 'restaurant-reservations' ),
+					'description'   => __( 'Whether to show an option for users to opt-in to being signed up for your mailing list when making a reservation.', 'restaurant-reservations' ),
+					'blank_option'	=> false,
+					'options'		=> array(
+						''			=> __( 'Show opt-in prompt', 'restaurant-reservations' ),
+						'checked'	=> __( 'Show pre-checked opt-in prompt', 'restaurant-reservations' ),
+						'no'		=> __( 'Don\'t show opt-in prompt', 'restaurant-reservations' ),
+					),
+				)
+			);
+
+			// Opt-out prompt text
+			$sap->add_setting(
+				'rtb-settings',
+				'rtb-mailchimp',
+				'text',
+				array(
+					'id'            => 'mc-optprompt',
+					'title'         => __( 'Opt-in Prompt', 'restaurant-reservations' ),
+					'description'   => __( 'Text to display with the opt-in option.', 'restaurant-reservations' ),
+					'placeholder'	=> $this->defaults['mc-optprompt'],
+				)
+			);
+		}
+
+		if ( ! $rtb_controller->permissions->check_permission('designer') ) {
+			$designer_permissions = array(
+				'disabled'		=> true,
+				'disabled_image'=> 'https://www.etoilewebdesign.com/wp-content/uploads/2018/06/Logo-White-Filled40-px.png',
+				'purchase_link'	=> 'https://www.fivestarplugins.com/plugins/five-star-restaurant-reservations/'
+			);
+		}
+		else { $designer_permissions = array(); }
+
+		$sap->add_section(
+			'rtb-settings',
+			array(
+				'id'            => 'rtb-notifications-tab',
 				'title'         => __( 'Notifications', 'restaurant-reservations' ),
 				'is_tab'		=> true,
+			)
+		);
+
+		$sap->add_section(
+			'rtb-settings',
+			array_merge(
+				array(
+					'id'            => 'rtb-email-templates',
+					'title'         => __( 'Email Templates', 'restaurant-reservations' ),
+					'tab'	          => 'rtb-notifications-tab',
+				),
+				$designer_permissions
+			)
+		);
+
+		$notifications_settings_url = admin_url( '/admin.php?page=rtb-settings&tab=rtb-notifications-tab' );
+		$customizer_url = admin_url( '/customize.php?etfrtb_designer=1&return=' . urlencode( $notifications_settings_url ) );
+	
+		$sap->add_setting(
+			'rtb-settings',
+			'rtb-email-templates',
+			'html',
+			array(
+				'id'       => 'etfrtb-load-customizer',
+				'title'    => __( 'Email Designer', 'restaurant-reservations' ),
+				'html'     => '<a href="' . esc_url( $customizer_url ) . '" class="button">' . __( 'Launch Email Designer', 'restaurant-reservations' ) . '</a>',
+				'position' => array( 'top' ),
+			)
+		);
+
+		$sap->add_section(
+			'rtb-settings',
+			array(
+				'id'            => 'rtb-notifications',
+				'title'         => __( 'General', 'restaurant-reservations' ),
+				'tab'	          => 'rtb-notifications-tab',
 			)
 		);
 
@@ -657,7 +1020,7 @@ Sorry, we could not accomodate your booking request. We\'re full or not open at 
 			array(
 				'id'			=> 'admin-email-option',
 				'title'			=> __( 'Admin Notification', 'restaurant-reservations' ),
-				'label'			=> __( 'Send an email notification to an administrator when a new booking is requested.', 'restaurant-reservations' )
+				'description'			=> __( 'Send an email notification to an administrator when a new booking is requested.', 'restaurant-reservations' )
 			)
 		);
 
@@ -677,8 +1040,8 @@ Sorry, we could not accomodate your booking request. We\'re full or not open at 
 			'rtb-settings',
 			array(
 				'id'            => 'rtb-notifications-templates',
-				'title'         => __( 'Email Templates', 'restaurant-reservations' ),
-				'tab'			=> 'rtb-notifications',
+				'title'         => __( 'Notification Emails', 'restaurant-reservations' ),
+				'tab'			=> 'rtb-notifications-tab',
 				'description'	=> __( 'Adjust the messages that are emailed to users and admins during the booking process.', 'restaurant-reservations' ),
 			)
 		);
@@ -804,13 +1167,120 @@ Sorry, we could not accomodate your booking request. We\'re full or not open at 
 			)
 		);
 
+		if ( ! $rtb_controller->permissions->check_permission('reminders') ) {
+			$reminders_permissions = array(
+				'disabled'		=> true,
+				'disabled_image'=> 'https://www.etoilewebdesign.com/wp-content/uploads/2018/06/Logo-White-Filled40-px.png',
+				'purchase_link'	=> 'https://www.fivestarplugins.com/plugins/five-star-restaurant-reservations/'
+			);
+		}
+		else { $reminders_permissions = array(); }
+
+		// $sap->add_section(
+		// 	'rtb-settings',
+		// 	array_merge(
+		// 		array(
+		// 			'id'            => 'rtb-reservation-reminders',
+		// 			'title'         => __( 'Reservation Reminders', 'restaurant-reservations' ),
+		// 			'tab'			=> 'rtb-notifications-tab',
+		// 			'description'	=> __( 'Set up reservation and late arrival reminders.' ),
+		// 		),
+		// 		$reminders_permissions
+		// 	)
+		// );
+
+		// $sap->add_setting(
+		// 	'rtb-settings',
+		// 	'rtb-reservation-reminders',
+		// 	'count',
+		// 	array(
+		// 		'id'			=> 'time-reminder-user',
+		// 		'title'			=> __( 'Reservation Reminder Before Time', 'restaurant-reservations' ),
+		// 		'description'	=> __( 'How long before a reservation should a reminder email be sent? Leave blank to not send a reservation reminder.', 'restaurant-reservations' ),
+		// 		'min_value'		=> 1,
+		// 		'max_value'		=> 60,
+		// 		'increment'		=> 1,
+		// 		'units'			=> array(
+		// 							'minutes' 	=> 'Minutes',
+		// 							'hours'		=> 'Hours',
+		// 							'days'		=> 'Days'
+		// 		)
+		// 	)
+		// );
+
+		// $sap->add_setting(
+		// 	'rtb-settings',
+		// 	'rtb-reservation-reminders',
+		// 	'text',
+		// 	array(
+		// 		'id'			=> 'subject-reminder-user',
+		// 		'title'			=> __( 'Reservation Reminder Email Subject', 'restaurant-reservations' ),
+		// 		'description'	=> __( 'The email subject a user should receive as a reminder about their reservation.', 'restaurant-reservations' ),
+		// 		'placeholder'	=> $this->defaults['subject-reminder-user'],
+		// 	)
+		// );
+
+		// $sap->add_setting(
+		// 	'rtb-settings',
+		// 	'rtb-reservation-reminders',
+		// 	'editor',
+		// 	array(
+		// 		'id'			=> 'template-reminder-user',
+		// 		'title'			=> __( 'Reservation Reminder Email', 'restaurant-reservations' ),
+		// 		'description'	=> __( 'Enter the email a user should receive as a reminder about their reservation.', 'restaurant-reservations' ),
+		// 		'default'		=> $this->defaults['template-reminder-user'],
+		// 	)
+		// );
+
+		// $sap->add_setting(
+		// 	'rtb-settings',
+		// 	'rtb-notifications-templates',
+		// 	'count',
+		// 	array(
+		// 		'id'			=> 'time-late-user',
+		// 		'title'			=> __( 'Late for Reservation Time', 'restaurant-reservations' ),
+		// 		'description'	=> __( 'How long after being late for a reservation should a late arrival email be sent? Leave blank to not send a late arrival email.', 'restaurant-reservations' ),
+		// 		'min_value'		=> 1,
+		// 		'max_value'		=> 60,
+		// 		'increment'		=> 1,
+		// 		'units'			=> array(
+		// 							'minutes' 	=> 'Minutes',
+		// 							'hours'		=> 'Hours',
+		// 		)
+		// 	)
+		// );
+
+		// $sap->add_setting(
+		// 	'rtb-settings',
+		// 	'rtb-reservation-reminders',
+		// 	'text',
+		// 	array(
+		// 		'id'			=> 'subject-late-user',
+		// 		'title'			=> __( 'Late for Reservation Email Subject', 'restaurant-reservations' ),
+		// 		'description'	=> __( 'The email subject a user should receive when they are late for their reservation.', 'restaurant-reservations' ),
+		// 		'placeholder'	=> $this->defaults['subject-late-user'],
+		// 	)
+		// );
+
+		// $sap->add_setting(
+		// 	'rtb-settings',
+		// 	'rtb-reservation-reminders',
+		// 	'editor',
+		// 	array(
+		// 		'id'			=> 'template-late-user',
+		// 		'title'			=> __( 'Late for Reservation Email', 'restaurant-reservations' ),
+		// 		'description'	=> __( 'Enter the email a user should receive when they are late for their reservation.', 'restaurant-reservations' ),
+		// 		'default'		=> $this->defaults['template-late-user'],
+		// 	)
+		// );
+
 		$sap->add_section(
 			'rtb-settings',
 			array(
 				'id' => 'rtb-notifications-advanced',
 				'title' => __( 'Advanced', 'restaurant-reservations' ),
 				'description' => __( "Modifying the settings below can prevent your emails from being delivered. Do not make changes unless you know what you're doing.", 'restaurant-reservations' ),
-				'tab' => 'rtb-notifications',
+				'tab' => 'rtb-notifications-tab',
 			)
 		);
 
@@ -823,6 +1293,303 @@ Sorry, we could not accomodate your booking request. We\'re full or not open at 
 				'title'			=> __( 'FROM Email Address Header', 'restaurant-reservations' ),
 				'description'	=> sprintf( __( "Change the email address used in the FROM header of all emails sent by this plugin. In most cases you should not change this. Modifying this can prevent your emails from being delivered. %sLearn more%s.", 'restaurant-reservations' ), '<a href="http://doc.themeofthecrop.com/plugins/restaurant-reservations/user/faq#no-emails-from-header">', '</a>' ),
 				'placeholder'	=> $this->defaults['from-email-address'],
+			)
+		);
+
+		if ( ! $rtb_controller->permissions->check_permission('export') ) {
+			$export_permissions = array(
+				'disabled'		=> true,
+				'disabled_image'=> 'https://www.etoilewebdesign.com/wp-content/uploads/2018/06/Logo-White-Filled40-px.png',
+				'purchase_link'	=> 'https://www.fivestarplugins.com/plugins/five-star-restaurant-reservations/'
+			);
+		}
+		else { $export_permissions = array(); }
+
+		//Create a tab for export settings
+		$sap->add_section(
+			'rtb-settings',
+			array(
+				'id'            => 'rtb-export-tab',
+				'title'         => _x( 'Export', 'Label for the Export tab in the settings page', 'restaurant-reservations' ),
+				'is_tab'		=> true,
+			)
+		);
+
+		$sap->add_section(
+			'rtb-settings',
+			array_merge(
+				array(
+					'id'            => 'rtb-export',
+					'title'         => __( 'Settings', 'restaurant-reservations' ),
+					'tab'	        => 'rtb-export-tab',
+				),
+				$export_permissions
+			)
+		);
+
+		$sap->add_setting(
+			'rtb-settings',
+			'rtb-export',
+			'select',
+			array(
+				'id'            => 'ebfrtb-paper-size',
+				'title'         => __( 'Paper Size', 'restaurant-reservations' ),
+				'description'   => __( 'Select your preferred paper size.', 'restaurant-reservations' ),
+				'blank_option'	=> false,
+				'options'       => array(
+					'A4'		=> 'A4',
+					'LETTER'	=> 'Letter (U.S.)',
+				)
+			)
+		);
+
+		$sap->add_setting(
+			'rtb-settings',
+			'rtb-export',
+			'select',
+			array(
+				'id'            => 'ebfrtb-pdf-lib',
+				'title'         => __( 'PDF Renderer', 'restaurant-reservations' ),
+				'description'   => __( 'mPDF looks nicer but is not compatible with all servers. Select TCPDF only if you get errors when trying to export a PDF.', 'restaurant-reservations' ),
+				'blank_option'	=> false,
+				'options'       => array(
+					'mpdf'	=> 'mPDF',
+					'tcpdf'	=> 'TCPDF',
+				),
+			)
+		);
+
+		$sap->add_setting(
+			'rtb-settings',
+			'rtb-export',
+			'text',
+			array(
+				'id'            => 'ebfrtb-csv-date-format',
+				'title'         => __( 'Excel/CSV Date Format', 'restaurant-reservations' ),
+				'description'   => __( 'Enter a custom date format to be used when generating Excel/CSV exports if you want the format to be different than your WordPress setting. This is useful if you need the date in a machine-readable format.', 'restaurant-reservations' ),
+				'placeholder'	=> $this->defaults['ebfrtb-csv-date-format'],
+			)
+		);
+
+		if ( ! $rtb_controller->permissions->check_permission('styling') ) {
+			$styling_permissions = array(
+				'disabled'		=> true,
+				'disabled_image'=> 'https://www.etoilewebdesign.com/wp-content/uploads/2018/06/Logo-White-Filled40-px.png',
+				'purchase_link'	=> 'https://www.fivestarplugins.com/plugins/five-star-restaurant-reservations/'
+			);
+		}
+		else { $styling_permissions = array(); }
+
+		// Create a tab for styling settings
+		$sap->add_section(
+			'rtb-settings',
+			array(
+				'id'			=> 'rtb-styling-settings-tab',
+				'title'			=> __( 'Styling', 'restaurant-reservations' ),
+				'is_tab'		=> true
+			)
+		);
+
+		$sap->add_section(
+			'rtb-settings',
+			array_merge(
+				array(
+					'id'            => 'rtb-reservation-form-styling',
+					'title'         => __( 'Reservation Form', 'restaurant-reservations' ),
+					'tab'	          => 'rtb-styling-settings-tab',
+				),
+				$styling_permissions
+			)
+		);
+
+		$sap->add_setting(
+			'rtb-settings',
+			'rtb-reservation-form-styling',
+			'radio',
+			array(
+				'id'			=> 'rtb-styling-layout',
+				'title'			=> __( 'Layout', 'restaurant-reservations' ),
+				'description'	=> __( 'Choose which layout you want to use for your reservation form', 'restaurant-reservations' ),
+				'options'		=> array(
+					'default'		=> 'Default',
+					'contemporary'	=> 'Contemporary',
+					'columns'		=> 'Columns',
+				)
+			)
+		);
+
+		$sap->add_setting(
+			'rtb-settings',
+			'rtb-reservation-form-styling',
+			'text',
+			array(
+				'id'			=> 'rtb-styling-section-title-font-family',
+				'title'			=> __( 'Section Title Font Family', 'restaurant-reservations' ),
+				'description'	=> __( 'Choose the font family for the section titles. (Please note that the font family must already be loaded on the site. This does not load it.)', 'restaurant-reservations' )
+			)
+		);
+		$sap->add_setting(
+			'rtb-settings',
+			'rtb-reservation-form-styling',
+			'text',
+			array(
+				'id'			=> 'rtb-styling-section-title-font-size',
+				'title'			=> __( 'Section Title Font Size', 'restaurant-reservations' ),
+				'description'	=> __( 'Choose the font size for the section titles. Include the unit (e.g. 20px or 2em).', 'restaurant-reservations' )
+			)
+		);
+		$sap->add_setting(
+			'rtb-settings',
+			'rtb-reservation-form-styling',
+			'colorpicker',
+			array(
+				'id'			=> 'rtb-styling-section-title-color',
+				'title'			=> __( 'Section Title Color', 'restaurant-reservations' ),
+				'description'	=> __( 'Choose the color for the section titles.', 'restaurant-reservations' )
+			)
+		);
+
+		$sap->add_setting(
+			'rtb-settings',
+			'rtb-reservation-form-styling',
+			'colorpicker',
+			array(
+				'id'			=> 'rtb-styling-section-background-color',
+				'title'			=> __( 'Section Background Color', 'restaurant-reservations' ),
+				'description'	=> __( 'Choose the background color for the form sections.', 'restaurant-reservations' )
+			)
+		);
+		$sap->add_setting(
+			'rtb-settings',
+			'rtb-reservation-form-styling',
+			'text',
+			array(
+				'id'			=> 'rtb-styling-section-border-size',
+				'title'			=> __( 'Section Border Size', 'restaurant-reservations' ),
+				'description'	=> __( 'Choose the border size for the form sections (in the default layout). Include the unit (e.g. 2px).', 'restaurant-reservations' )
+			)
+		);
+		$sap->add_setting(
+			'rtb-settings',
+			'rtb-reservation-form-styling',
+			'colorpicker',
+			array(
+				'id'			=> 'rtb-styling-section-border-color',
+				'title'			=> __( 'Section Border Color', 'restaurant-reservations' ),
+				'description'	=> __( 'Choose the color for the section border (in the default layout).', 'restaurant-reservations' )
+			)
+		);
+
+		$sap->add_setting(
+			'rtb-settings',
+			'rtb-reservation-form-styling',
+			'text',
+			array(
+				'id'			=> 'rtb-styling-label-font-family',
+				'title'			=> __( 'Label Font Family', 'restaurant-reservations' ),
+				'description'	=> __( 'Choose the font family for the form field labels. (Please note that the font family must already be loaded on the site. This does not load it.)', 'restaurant-reservations' )
+			)
+		);
+		$sap->add_setting(
+			'rtb-settings',
+			'rtb-reservation-form-styling',
+			'text',
+			array(
+				'id'			=> 'rtb-styling-label-font-size',
+				'title'			=> __( 'Label Font Size', 'restaurant-reservations' ),
+				'description'	=> __( 'Choose the font size for the form field labels. Include the unit (e.g. 20px or 2em).', 'restaurant-reservations' )
+			)
+		);
+		$sap->add_setting(
+			'rtb-settings',
+			'rtb-reservation-form-styling',
+			'colorpicker',
+			array(
+				'id'			=> 'rtb-styling-label-color',
+				'title'			=> __( 'Label Color', 'restaurant-reservations' ),
+				'description'	=> __( 'Choose the color for the form field labels.', 'restaurant-reservations' )
+			)
+		);
+
+		$sap->add_setting(
+			'rtb-settings',
+			'rtb-reservation-form-styling',
+			'colorpicker',
+			array(
+				'id'			=> 'rtb-styling-add-message-button-background-color',
+				'title'			=> __( '"Add a Message" Button Background Color', 'restaurant-reservations' ),
+				'description'	=> __( 'Choose the background color for the "Add a Message" button.', 'restaurant-reservations' )
+			)
+		);
+		$sap->add_setting(
+			'rtb-settings',
+			'rtb-reservation-form-styling',
+			'colorpicker',
+			array(
+				'id'			=> 'rtb-styling-add-message-button-background-hover-color',
+				'title'			=> __( '"Add a Message" Button Background Hover Color', 'restaurant-reservations' ),
+				'description'	=> __( 'Choose the background color for the "Add a Message" button on hover.', 'restaurant-reservations' )
+			)
+		);
+		$sap->add_setting(
+			'rtb-settings',
+			'rtb-reservation-form-styling',
+			'colorpicker',
+			array(
+				'id'			=> 'rtb-styling-add-message-button-text-color',
+				'title'			=> __( '"Add a Message" Button Text Color', 'restaurant-reservations' ),
+				'description'	=> __( 'Choose the text color for the "Add a Message" button.', 'restaurant-reservations' )
+			)
+		);
+		$sap->add_setting(
+			'rtb-settings',
+			'rtb-reservation-form-styling',
+			'colorpicker',
+			array(
+				'id'			=> 'rtb-styling-add-message-button-text-hover-color',
+				'title'			=> __( '"Add a Message" Button Text Hover Color', 'restaurant-reservations' ),
+				'description'	=> __( 'Choose the text color for the "Add a Message" button on hover.', 'restaurant-reservations' )
+			)
+		);
+
+		$sap->add_setting(
+			'rtb-settings',
+			'rtb-reservation-form-styling',
+			'colorpicker',
+			array(
+				'id'			=> 'rtb-styling-request-booking-button-background-color',
+				'title'			=> __( '"Request Booking" Button Background Color', 'restaurant-reservations' ),
+				'description'	=> __( 'Choose the background color for the "Request Booking" button.', 'restaurant-reservations' )
+			)
+		);
+		$sap->add_setting(
+			'rtb-settings',
+			'rtb-reservation-form-styling',
+			'colorpicker',
+			array(
+				'id'			=> 'rtb-styling-request-booking-button-background-hover-color',
+				'title'			=> __( '"Request Booking" Button Background Hover Color', 'restaurant-reservations' ),
+				'description'	=> __( 'Choose the background color for the "Request Booking" button on hover.', 'restaurant-reservations' )
+			)
+		);
+		$sap->add_setting(
+			'rtb-settings',
+			'rtb-reservation-form-styling',
+			'colorpicker',
+			array(
+				'id'			=> 'rtb-styling-request-booking-button-text-color',
+				'title'			=> __( '"Request Booking" Button Text Color', 'restaurant-reservations' ),
+				'description'	=> __( 'Choose the text color for the "Request Booking" button.', 'restaurant-reservations' )
+			)
+		);
+		$sap->add_setting(
+			'rtb-settings',
+			'rtb-reservation-form-styling',
+			'colorpicker',
+			array(
+				'id'			=> 'rtb-styling-request-booking-button-text-hover-color',
+				'title'			=> __( '"Request Booking" Button Text Hover Color', 'restaurant-reservations' ),
+				'description'	=> __( 'Choose the text color for the "Request Booking" button on hover.', 'restaurant-reservations' )
 			)
 		);
 

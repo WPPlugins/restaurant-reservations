@@ -136,6 +136,12 @@ class rtbNotificationEmail extends rtbNotification {
 		} elseif ( $this->event == 'pending_to_closed' ) {
 			$subject = $rtb_controller->settings->get_setting( 'subject-rejected-user' );
 
+		} elseif ( $this->event == 'late_user' ) {
+			$subject = $rtb_controller->settings->get_setting( 'subject-late-user' );
+
+		} elseif ( $this->event == 'reminder' ) {
+			$subject = $rtb_controller->settings->get_setting( 'subject-reminder-user' );
+
 		// Use a subject that's been appended manually if available
 		} else {
 			$subject = empty( $this->subject ) ? '' : $this->subject;
@@ -188,6 +194,16 @@ class rtbNotificationEmail extends rtbNotification {
 				$template = $this->get_template( 'template-rejected-user' );
 			}
 
+		} elseif ( $this->event == 'late_user' ) {
+			if ( $this->target == 'user' ) {
+				$template = $this->get_template( 'template-late-user' );
+			}
+
+		} elseif ( $this->event == 'reminder' ) {
+			if ( $this->target == 'user' ) {
+				$template = $this->get_template( 'template-reminder-user' );
+			}
+
 		// Use a message that's been appended manually if available
 		} else {
 			$template = empty( $this->message ) ? '' : $this->message;
@@ -226,7 +242,7 @@ class rtbNotificationEmail extends rtbNotification {
 	 * @since 0.0.1
 	 */
 	public function send_notification() {
-		wp_mail( $this->to_email, $this->subject, $this->message, $this->headers, apply_filters( 'rtb_notification_email_attachments', array(), $this ) );
+		return wp_mail( $this->to_email, $this->subject, $this->message, $this->headers, apply_filters( 'rtb_notification_email_attachments', array(), $this ) );
 	}
 }
 } // endif;

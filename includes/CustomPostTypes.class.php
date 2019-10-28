@@ -23,6 +23,7 @@ class rtbCustomPostTypes {
 
 		// Set up $booking_statuses array and register new post statuses
 		add_action( 'init', array( $this, 'set_booking_statuses' ) );
+		add_filter( 'rtb_post_statuses_args' , array( $this, 'add_arrived_status' ) );
 
 		// Display the count of pending bookings
 		add_action( 'admin_footer', array( $this, 'show_pending_count' ) );
@@ -39,6 +40,7 @@ class rtbCustomPostTypes {
 	 * @since 0.1
 	 */
 	public function load_cpts() {
+		global $rtb_controller;
 
 		// Define the booking custom post type
 		$args = array(
@@ -77,7 +79,31 @@ class rtbCustomPostTypes {
 		// Add an action so addons can hook in after the post type is registered
 		do_action( 'rtb_booking_post_register' );
 
-
+		if ( $rtb_controller->permissions->check_permission( 'custom_fields' ) ) {
+			// Define the field custom post type
+			$args = array(
+				'labels' => array(
+					'name'               => __( 'Field',                    'custom-fields-for-rtb' ),
+					'singular_name'      => __( 'Field',                    'custom-fields-for-rtb' ),
+					'menu_name'          => __( 'Fields',                   'custom-fields-for-rtb' ),
+					'name_admin_bar'     => __( 'Fields',                   'custom-fields-for-rtb' ),
+					'add_new'            => __( 'Add Field',                'custom-fields-for-rtb' ),
+					'add_new_item'       => __( 'Add New Field',            'custom-fields-for-rtb' ),
+					'edit_item'          => __( 'Edit Field',               'custom-fields-for-rtb' ),
+					'new_item'           => __( 'New Field',                'custom-fields-for-rtb' ),
+					'view_item'          => __( 'View Field',               'custom-fields-for-rtb' ),
+					'search_items'       => __( 'Search Fields',            'custom-fields-for-rtb' ),
+					'not_found'          => __( 'No fields found',          'custom-fields-for-rtb' ),
+					'not_found_in_trash' => __( 'No fields found in trash', 'custom-fields-for-rtb' ),
+					'all_items'          => __( 'All Fields',               'custom-fields-for-rtb' ),
+				),
+				'public' => false
+			);
+	
+			$args = apply_filters( 'cffrtb_field_post_type_args', $args );
+	
+			register_post_type( 'cffrtb_field', $args );
+		}
 	}
 
 	/**
@@ -124,6 +150,30 @@ class rtbCustomPostTypes {
 			}
 		}
 
+	}
+
+	/**
+	* @since 2.0.0
+	* Adds in an "Arrived" status if the option to check guests in on arrival 
+	* has been toggled on.
+	*/
+	public function add_arrived_status( $booking_statuses = array() ) {
+		global $rtb_controller;
+
+		if ( $rtb_controller->settings->get_setting( 'view-bookings-arrivals' ) ) {
+			$booking_statuses['arrived'] = array(
+				'label'                     => _x( 'Arrived', 'The guests have arrived for their reservation', 'restaurant-reservations' ),
+				'default'					=> false, // Whether or not this status is part of WP Core
+				'user_selectable'			=> true, // Whether or not a user can set a booking to this status
+				'public'                    => false,
+				'exclude_from_search'       => true,
+				'show_in_admin_all_list'    => true,
+				'show_in_admin_status_list' => true,
+				'label_count'               => _n_noop( 'Arrived <span class="count">(%s)</span>', 'Arrived <span class="count">(%s)</span>', 'restaurant-reservations' )
+			);
+		}
+
+		return $booking_statuses;
 	}
 
 	/**

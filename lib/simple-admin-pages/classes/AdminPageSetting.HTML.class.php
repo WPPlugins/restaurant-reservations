@@ -14,7 +14,7 @@
  * @package Simple Admin Pages
  */
 
-class sapAdminPageSettingHTML_2_1_2 extends sapAdminPageSetting_2_1_2 {
+class sapAdminPageSettingHTML_2_2_0 extends sapAdminPageSetting_2_2_0 {
 
 	public $sanitize_callback = 'sanitize_text_field';
 

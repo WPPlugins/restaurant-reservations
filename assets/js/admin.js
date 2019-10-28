@@ -828,3 +828,214 @@ jQuery(document).ready(function ($) {
 	});
 
 });
+
+
+/* Javascript for Export Bookings for Restaurant Reservations admin */
+jQuery(document).ready(function ($) {
+
+	/**
+	 * Modal to generate an export
+	 */
+	var ebfrtb_export_modal = $( '#ebfrtb-options-modal' );
+	var ebfrtb_export_modal_form = ebfrtb_export_modal.find( 'form' );
+	var ebfrtb_export_modal_date_range = ebfrtb_export_modal_form.find( '.date-range' );
+	var ebfrtb_export_modal_submit = ebfrtb_export_modal_form.find( 'button' );
+	var ebfrtb_export_modal_cancel = ebfrtb_export_modal_form.find( '#ebfrtb-cancel-export-modal' );
+
+	/**
+	 * Show or hide the booking form modal
+	 */
+	function ebfrtb_toggle_export_modal( show ) {
+
+		if ( show ) {
+			ebfrtb_export_modal.scrollTop( 0 ).addClass( 'is-visible' );
+		} else {
+			ebfrtb_export_modal.removeClass( 'is-visible' );
+			ebfrtb_export_modal_form.find( 'select option:selected' ).attr( 'selected', false );
+			ebfrtb_export_modal_date_range.find( '.selector .options a' ).first().trigger( 'click' );
+			ebfrtb_export_modal_form.find( '.status input' ).each( function() {
+				if ( $(this).val() === 'confirmed' ) {
+					$(this).attr( 'checked', true );
+				} else {
+					$(this).attr( 'checked', false );
+				}
+			});
+
+			if ( ebfrtb_picker_start_date && ebfrtb_picker_end_date ) {
+				ebfrtb_picker_start_date.pickadate( 'picker' ).clear();
+				ebfrtb_picker_end_date.pickadate( 'picker' ).clear();
+			}
+		}
+	}
+
+	// Show export modal
+	$( '.ebfrtb-export-button').click( function(e) {
+
+		e.stopPropagation();
+		e.preventDefault();
+
+		ebfrtb_toggle_export_modal( true );
+	});
+
+	// Close export modal when background or cancel button is clicked
+	ebfrtb_export_modal.click( function(e) {
+
+		if ( $(e.target).is( ebfrtb_export_modal ) ) {
+			ebfrtb_toggle_export_modal( false );
+		}
+
+		if ( $(e.target).is( ebfrtb_export_modal_cancel ) && ebfrtb_export_modal_cancel ) {
+			ebfrtb_toggle_export_modal( false );
+		}
+	});
+
+	// Close export modal when ESC is keyed
+	$( document ).keyup( function(e) {
+		if ( e.which == '27' ) {
+			ebfrtb_toggle_export_modal( false );
+		}
+	});
+
+	// Select a date option
+	ebfrtb_export_modal_date_range.find( '.selector .options' ).click( function(e) {
+
+		var target = $( e.target );
+
+		if ( target.hasClass( 'current' ) || !target.data( 'type' ) ) {
+			return;
+		}
+
+		// Set the hidden field value
+		ebfrtb_export_modal_date_range.find( 'input[name="date_range"]' ).val( target.data( 'type' ) );
+
+		// Reset date input fields
+		if ( ebfrtb_picker_start_date && ebfrtb_picker_end_date ) {
+			ebfrtb_picker_start_date.pickadate( 'picker' ).clear();
+			ebfrtb_picker_end_date.pickadate( 'picker' ).clear();
+		}
+
+		// Show selection details
+		ebfrtb_export_modal_date_range.find( '.selector > div' ).slideUp();
+		ebfrtb_export_modal_date_range.find( '.' + target.data( 'type' ) ).slideDown();
+
+		// Update current selection
+		ebfrtb_export_modal_date_range.find( '.options a' ).removeClass( 'current' );
+		target.addClass( 'current' );
+	})
+
+	// Select the first date option on page load
+	.find( 'a' ).first().trigger( 'click' );
+
+	// Load the date pickers
+	var ebfrtb_picker_start_date;
+	var ebfrtb_picker_end_date;
+	if ( typeof rtb_pickadate !== 'undefined' ) {
+
+		var settings = {
+			format: rtb_pickadate.date_format,
+			formatSubmit: 'yyyy-mm-dd',
+			hiddenName: true,
+			container: 'body'
+		};
+
+		ebfrtb_picker_start_date = $( '#ebfrtb-start-date' ).pickadate( settings );
+		ebfrtb_picker_end_date = $( '#ebfrtb-end-date' ).pickadate( settings );
+	}
+
+	// Load export
+	ebfrtb_export_modal_submit.click( function(e) {
+
+		e.stopPropagation();
+		e.preventDefault();
+
+		if ( $(this).prop( 'disabled' ) === true ) {
+			return;
+		}
+
+		var url = rtb_admin.export_url;
+		var statuses = [];
+		var form = ebfrtb_export_modal_form.serializeArray();
+		for( var i in form ) {
+
+			if ( form[i].name == 'status' ) {
+				statuses.push( form[i].value );
+			} else {
+				url += '&' + form[i].name + '=' + form[i].value;
+			}
+		}
+		url += '&status=' + statuses.join();
+
+		window.open( encodeURI( url ) );
+	});
+
+});
+
+
+/*NEW DASHBOARD MOBILE MENU AND WIDGET TOGGLING*/
+jQuery(document).ready(function($){
+	$('#rtb-dash-mobile-menu-open').click(function(){
+		$('.rtb-admin-header-menu .nav-tab:nth-of-type(1n+2)').toggle();
+		$('#rtb-dash-mobile-menu-up-caret').toggle();
+		$('#rtb-dash-mobile-menu-down-caret').toggle();
+		return false;
+	});
+	$(function(){
+		$(window).resize(function(){
+			if($(window).width() > 800){
+				$('.rtb-admin-header-menu .nav-tab:nth-of-type(1n+2)').show();
+			}
+			else{
+				$('.rtb-admin-header-menu .nav-tab:nth-of-type(1n+2)').hide();
+				$('#rtb-dash-mobile-menu-up-caret').hide();
+				$('#rtb-dash-mobile-menu-down-caret').show();
+			}
+		}).resize();
+	});	
+	$('#rtb-dashboard-support-widget-box .rtb-dashboard-new-widget-box-top').click(function(){
+		$('#rtb-dashboard-support-widget-box .rtb-dashboard-new-widget-box-bottom').toggle();
+		$('#rtb-dash-mobile-support-up-caret').toggle();
+		$('#rtb-dash-mobile-support-down-caret').toggle();
+	});
+	$('#rtb-dashboard-optional-table .rtb-dashboard-new-widget-box-top').click(function(){
+		$('#rtb-dashboard-optional-table .rtb-dashboard-new-widget-box-bottom').toggle();
+		$('#rtb-dash-optional-table-up-caret').toggle();
+		$('#rtb-dash-optional-table-down-caret').toggle();
+	});
+});
+
+/*LOCK BOXES*/
+jQuery(document).ready(function($){
+	$(function(){
+		$(window).resize(function(){
+			$('.rtb-premium-options-table-overlay').each(function(){
+				var eachProTableOverlay = $(this);
+				var associatedTable = eachProTableOverlay.next();
+				var tableWidth = associatedTable.outerWidth(true);
+				associatedTable.css('min-height', '240px');
+				var tableHeight = associatedTable.outerHeight();
+				var tablePosition = associatedTable.position();
+				var tableLeft = tablePosition.left; 
+				var tableTop = tablePosition.top; 
+				eachProTableOverlay.css('width', tableWidth+'px');
+				eachProTableOverlay.css('height', tableHeight+'px');
+				eachProTableOverlay.css('left', tableLeft+'px');
+				eachProTableOverlay.css('top', tableTop+'px');
+			});
+		}).resize();
+	});	
+});
+
+//OPTIONS PAGE YES/NO TOGGLE SWITCHES
+jQuery(document).ready(function($){
+	$('.rtb-admin-option-toggle').on('change', function() {
+		var Input_Name = $(this).data('inputname'); console.log(Input_Name);
+		if ($(this).is(':checked')) {
+			$('input[name="' + Input_Name + '"][value="1"]').prop('checked', true).trigger('change');
+			$('input[name="' + Input_Name + '"][value=""]').prop('checked', false);
+		}
+		else {
+			$('input[name="' + Input_Name + '"][value="1"]').prop('checked', false).trigger('change');
+			$('input[name="' + Input_Name + '"][value=""]').prop('checked', true);
+		}
+	});
+});

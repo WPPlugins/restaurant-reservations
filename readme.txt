@@ -1,17 +1,17 @@
 === Five Star Restaurant Reservations ===
-Contributors: Rustaurius
+Contributors: FiveStarPlugins
 Requires at Least: 4.4
-Tested Up To: 5.1
+Tested Up To: 5.2
 Tags: reservation, reservations, restaurant reservations, reservation form, restaurant booking, restaurant reservation form, restaurant booking form, restaurant booking system, reservation system, online reservations, online restaurant booking, dinner reservations, restaurant form, gutenberg reservations, gutenberg restaurant reservations, gutenberg restaurant booking, mobile reservations, responsive reservations, table reservations, open table, book table, reserve table, easy reservations, simple reservations, quick restaurant reservations, custom reservation form, custom restaurant reservations
 License: GPLv3
 License URI:http://www.gnu.org/licenses/gpl-3.0.html
 Donate Link: https://www.etoilewebdesign.com/plugin-donations/
 
-Accept restaurant reservations and table bookings online. Quickly confirm or reject bookings, send email notifications, set booking times and more.
+Restaurant reservations made easy. Accept bookings online. Quickly confirm or reject reservations, send email notifications, set booking times and more.
 
 == Description ==
 
-Accept restaurant reservations and table bookings online. Quickly confirm or reject bookings, send out custom email notifications, restrict booking times and more.
+Restaurant reservations made easy. Accept reservations and table bookings online. Quickly confirm or reject restaurant reservations, send out custom email notifications, restrict booking times and more.
 
 <strong>Includes Gutenberg restaurant block for displaying your reservation form!</strong> You can also use the handy restaurant reservation shortcode or set the reservation page directly in the plugin settings.
 
@@ -20,9 +20,9 @@ Accept restaurant reservations and table bookings online. Quickly confirm or rej
 * Create a customized restaurant reservation form
 * Responsive booking form layout that looks great for mobile reservations and on all devices
 * Add your reservation form to any page via the included Gutenberg restaurant booking block or shortcode, or just choose your reservation page in the settings
-* Quickly [confirm or reject](http://doc.themeofthecrop.com/plugins/restaurant-reservations/user/manage/confirm-reject-bookings) a booking
+* Quickly [confirm or reject](http://doc.fivestarplugins.com/plugins/restaurant-reservations/user/manage/confirm-reject-bookings) a booking
 * Notify a customer by email when their request is confirmed or rejected
-* Receive an [email notification](http://doc.themeofthecrop.com/plugins/restaurant-reservations/user/config/email-notifications) when a booking request is made
+* Receive an [email notification](http://doc.fivestarplugins.com/plugins/restaurant-reservations/user/config/email-notifications) when a booking request is made
 
 Create a five star restaurant reservation experience by tailoring your form to yours and your customers' specific needs. With options to set minimum and maxium party sizes, to require a phone number, to change the date and time format and to write a custom message after a successful online restaurant booking, you can create a familiar and comfortable atmosphere and make the reservation process as easy and effortless as possible.
 
@@ -33,11 +33,11 @@ Our customizable restaurant reservations plugin comes with several additional fe
 * Add and edit bookings directly from the plugin admin panel
 * Set up a specific restaurant schedule by defining the times and dates available for reservation and even add exceptions
 * Support for multiple booking locations when using [Business Profile](https://wordpress.org/plugins/business-profile/)
-* Send customers [an email](http://doc.themeofthecrop.com/plugins/restaurant-reservations/user/manage/send-emails) about their booking from the admin panel
-* Customize all [notification messages](http://doc.themeofthecrop.com/plugins/restaurant-reservations/user/config/email-notifications#understanding-the-template-tags), and date and time formats
+* Send customers [an email](http://doc.fivestarplugins.com/plugins/restaurant-reservations/user/manage/send-emails) about their booking from the admin panel
+* Customize all [notification messages](http://doc.fivestarplugins.com/plugins/restaurant-reservations/user/config/email-notifications#understanding-the-template-tags), and date and time formats
 * Custom user role to manage bookings
-* Automatically [block bookings](http://doc.themeofthecrop.com/plugins/restaurant-reservations/user/config/schedule#scheduling-exceptions) when you're closed, including holidays and one-off openings
-* [Ban abusive customers](http://doc.themeofthecrop.com/plugins/restaurant-reservations/user/manage/ban-customers) to save money on no-shows
+* Automatically [block bookings](http://doc.fivestarplugins.com/plugins/restaurant-reservations/user/config/schedule#scheduling-exceptions) when you're closed, including holidays and one-off openings
+* [Ban abusive customers](http://doc.fivestarplugins.com/plugins/restaurant-reservations/user/manage/ban-customers) to save money on no-shows
 * Change the language of the datepicker feature
 
 With our reservation system, you can set up the booking schedule for you restaurant. Our settings allow you to be as broad or specific as you want with this, with options for setting the open times, the interval between booking slots, booking in advance, and even the ability to add exceptions to these options.
@@ -46,10 +46,17 @@ With our reservation system, you can set up the booking schedule for you restaur
 
 With the premium version of our restaurant reservations plugin, you can extend the functionality of your booking form to offer your customers the best possible experience. Premium features include:
 
-* Custom Fields: Plan your dinner service better by asking for special seating requests, dietary needs and more when customers book online. Similar to open table, this allows you to customize the reservation system to have any field you want, allowing you to gather all the info you need to offer the best experience to your customers
-* Email Templates: Send beautiful email notifications with your own logo and brand colors when your customers make a reservation.
+* Stylish New Layout Options: Choose from multiple modern form layouts to find the one that best suits your site. 
+* Custom Fields: Plan your dinner service better by asking for special seating requests, dietary needs and more when customers book online. Similar to open table, this allows you to customize the reservation system to have any field you want, allowing you to gather all the info you need to offer the best experience to your customers. This feature also allows you to modify the existing default fields.
+* Email Templates and Designer: Send beautiful email notifications with your own logo and brand colors when your customers make a reservation.
 * Export Bookings: Easily print your restaurant bookings via PDF or export them to an Excel/CSV file so you can analyze patterns, gather customer data and import bookings into other services.
+* Import Bookings: This new features allows you to quickly modify, in bulk, bookings that you have exported and import them back into the plugin. It's also great if you use a separate reservation system and/or take reservations offline, and quickly want to get those reservations into the plugin.
 * MailChimp Integration: Subscribe new reservation requests to your MailChimp mailing list and watch your subscription rates grow effortlessly.
+* Reservation Restrictions: Easily set the desired dining block length as well as a maximum number of reservations.
+* Automatic Reservation Confirmation: Enable automatic confirmation of a reservation request if that date/time is currently below the maximum reservation or seat number.
+* Styling Options: Many styling options are included that let you set the color, font-size, borders, etc. for the different elements of the form.
+
+For further information and purchasing options, please visit our <a href="https://www.fivestarplugins.com/plugins/five-star-restaurant-reservations/" target="_blank">WordPress restaurant reservations</a> homepage.
 
 This easy restaurant booking system is one part of our suite of plugins designed to give you the best WordPress restaurant experience. Check out the powerful [Restaurant Menu](https://wordpress.org/plugins/food-and-drink-menu/) plugin and let your customers view your full menu directly on your site. With its intuitive and easy-to-use interface, you'll be sure to not lose out on business to your competitors.
 
@@ -57,10 +64,10 @@ This easy restaurant booking system is one part of our suite of plugins designed
 
 * Our FAQ page, here: https://wordpress.org/plugins/restaurant-reservations/faq/
 * Our installation guide, here: https://wordpress.org/plugins/restaurant-reservations/installation/
-* Our documentation and user guide, here: http://doc.themeofthecrop.com/plugins/restaurant-reservations/?utm_source=Plugin&utm_medium=Plugin%20Description&utm_campaign=Restaurant%20Reservations
+* Our documentation and user guide, here: http://doc.fivestarplugins.com/plugins/restaurant-reservations/?utm_source=Plugin&utm_medium=Plugin%20Description&utm_campaign=Restaurant%20Reservations
 * The Restaurant Menu support forum, here: https://wordpress.org/support/plugin/restaurant-reservations/
 
-This plugin also comes with hooks that developers can use to extend and customize it. Take a look at the [Developer Documentation](http://doc.themeofthecrop.com/plugins/restaurant-reservations/developer/?utm_source=Plugin&utm_medium=Plugin%20Description&utm_campaign=Restaurant%20Reservations).
+This plugin also comes with hooks that developers can use to extend and customize it. Take a look at the [Developer Documentation](http://doc.fivestarplugins.com/plugins/restaurant-reservations/developer/?utm_source=Plugin&utm_medium=Plugin%20Description&utm_campaign=Restaurant%20Reservations).
 
 == Installation ==
 
@@ -99,7 +106,7 @@ For a list of specific features, see the Restaurant Menu description page here: 
 For help and support, please see:
 
 * Our FAQ page, here: https://wordpress.org/plugins/restaurant-reservations/faq/
-* Our documentation and user guide, here: http://doc.themeofthecrop.com/plugins/restaurant-reservations/?utm_source=Plugin&utm_medium=Plugin%20Description&utm_campaign=Restaurant%20Reservations
+* Our documentation and user guide, here: http://doc.fivestarplugins.com/plugins/restaurant-reservations/?utm_source=Plugin&utm_medium=Plugin%20Description&utm_campaign=Restaurant%20Reservations
 * The Restaurant Menu support forum, here: https://wordpress.org/support/plugin/restaurant-reservations/
 
 == Frequently Asked Questions ==
@@ -130,7 +137,7 @@ This is almost always the result of issues with your server and can be caused by
 
 = Can I make the phone number required? =
 
-This is a common request so I have written a small addon to do this for you. [Learn more](https://themeofthecrop.com/2015/01/08/simple-phone-validation-restaurant-reservations/).
+This is a common request so I have written a small addon to do this for you. [Learn more](https://fivestarplugins.com/2015/01/08/simple-phone-validation-restaurant-reservations/).
 
 = Can I translate the booking form? =
 
@@ -141,28 +148,52 @@ Users with the Administrator and Booking Manager roles are exempt from these res
 
 = I want to add a field to the form. Can I do that? =
 
-The addon, [Custom Fields for Restaurant Reservations](https://themeofthecrop.com/plugins/custom-fields-restaurant-reservations/?utm_source=Plugin&utm_medium=Plugin%20Description&utm_campaign=Restaurant%20Reservations), will allow you to add a field or modify some of the existing fields of the booking form. Developers who are comfortable coding up plugins for WordPress can add their own fields using the hooks provided. Developers can find a rough guide to coding a custom field in the answer to [this support request](https://wordpress.org/support/topic/edit-form-label-and-add-input-fields).
+The premium version does indeed come with a custom fields feature that lets you add new fields and modify existing ones.
 
 = More questions and answers =
 
-Find answers to even more questions in the [FAQ](http://doc.themeofthecrop.com/plugins/restaurant-reservations/user/faq?utm_source=Plugin&utm_medium=Plugin%20Description&utm_campaign=Restaurant%20Reservations).
+Find answers to even more questions in the [FAQ](http://doc.fivestarplugins.com/plugins/restaurant-reservations/user/faq?utm_source=Plugin&utm_medium=Plugin%20Description&utm_campaign=Restaurant%20Reservations).
 
 == Screenshots ==
 
-1. Easily manage bookings. View today's bookings or upcoming bookings at-a-glance. Confirm or reject bookings quickly.
-2. Easy-to-use booking form with a simple, clear style that is compatible with many themes. Minimal CSS is used to make it easier to style.
-3. Great, mobile-friendly date and time pickers to make it easy for your customers.
-4. Clear settings page to get it working how you need.
-5. Easily adjust when customers can request a booking.
-6. Customize the admin notification email when a new booking request is made. Add a quick link to confirm or reject a request straight from the email.
-7. Customize the notification email sent to a user when they make a new booking request.
-8. Customize the notification email sent to a user when their booking is confirmed. You can also customize the email sent when a booking is rejected.
-9. Add and edit bookings from an admin panel.
-10. Quickly find bookings before or after a date. You can also filter by status or view just Today's bookings.
-11. It also integrates with the Business Profile plugin to support booking for multiple locations.
-12. Access a short guide from your Plugins list to help you get started quickly.
+1. Booking form with the Contemporary layout.
+2. Booking form with the Columns layout.
+3. Booking form with the default layout.
+4. Great, mobile-friendly date picker to make it easy for your customers.
+5. Great, mobile-friendly time picker to make it easy for your customers.
+6. Easily manage bookings. View today's bookings or upcoming bookings at-a-glance. Confirm or reject bookings quickly.
+7. The Booking Schedule area of the Settings page.
+8. The Basic area of the Settings page.
+9. The Notifications area of the Settings page.
+10. The Premium area of the Settings page.
+11. The Styling area of the Settings page.
+12. The custom fields editor.
+13. Add and edit bookings from an admin panel.
+14. Quickly find bookings before or after a date. You can also filter by status or view just Today's bookings.
+15. It also integrates with the Business Profile plugin to support booking for multiple locations.
+16. Access a short guide from your Plugins list to help you get started quickly.
 
 == Changelog ==
+
+= 2.0.0 (2019-10-28) =
+- <strong>This is a big update with many new features, corrections, revised admin styling, etc., so please take caution and test before updating on a live site (or wait a few days before updating in case some minor corrective updates need to be put out)</strong>
+- The Options pages have a brand new and easy-to-use design, to go hand in hand with the many, many new options!
+- Added in two brand new responsive reservation form layouts
+- Added in a new styling options section that lets you customize the colors, fonts, borders etc. of all elements of your restaurant booking form
+- Added in a new "view bookings" shortcode and page
+- Added in the ability to automatically confirm reservations when less than X reservations or seats are taken during a time block
+- Added in the ability to specify a dining block length
+- Added in a "Max Reservations" number for a particular timeslot, so that it's not possible to book within a timeslot once that number has been reached
+- Added in an option for guests to be checked in as they arrive
+- Added in a walkthrough on installation to help you get going as quickly as possible
+- Added in defaults for several options
+- Updated the styling of certain default features to be consistent with new features
+- Other styling and ease-of-use changes
+- Updated the order, layout and descriptions of several options
+- Updated the upgrade-to-premium process to be much quicker and easier
+- Corrected issue causing the email template designer to not load properly in the customizer
+- Corrected internal settings version numbering that was causing an issue with the Business Profile plugin settings
+- Removed files from the plugin that were not being used/not needed
 
 = 1.9.0 =
 - Name change and new banner and icon

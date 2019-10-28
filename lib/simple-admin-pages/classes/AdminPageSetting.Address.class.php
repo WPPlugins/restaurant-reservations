@@ -7,7 +7,7 @@
  * @package Simple Admin Pages
  */
 
-class sapAdminPageSettingAddress_2_1_2 extends sapAdminPageSetting_2_1_2 {
+class sapAdminPageSettingAddress_2_2_0 extends sapAdminPageSetting_2_2_0 {
 
 	/*
 	 * Size of this textarea
@@ -125,7 +125,7 @@ class sapAdminPageSettingAddress_2_1_2 extends sapAdminPageSetting_2_1_2 {
 		?>
 
 		<div class="sap-address" id="<?php echo $this->id; ?>">
-			<textarea name="<?php echo $this->get_input_name(); ?>[text]" id="<?php echo $this->get_input_name(); ?>" class="<?php echo $this->size; ?>-text"<?php echo !empty( $this->placeholder ) ? ' placeholder="' . esc_attr( $this->placeholder ) . '"' : ''; ?>><?php echo $this->value['text']; ?></textarea>
+			<textarea name="<?php echo $this->get_input_name(); ?>[text]" id="<?php echo $this->get_input_name(); ?>" class="<?php echo $this->size; ?>-text"<?php echo !empty( $this->placeholder ) ? ' placeholder="' . esc_attr( $this->placeholder ) . '"' : ''; ?> <?php echo ( $this->disabled ? 'disabled' : ''); ?>><?php echo $this->value['text']; ?></textarea>
 			<p class="sap-map-coords-wrapper">
 				<span class="dashicons dashicons-location-alt"></span>
 				<span class="sap-map-coords">

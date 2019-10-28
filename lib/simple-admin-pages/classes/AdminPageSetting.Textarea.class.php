@@ -9,7 +9,7 @@
  * @todo textareas should have an option to swap new lines for <br>s
  */
 
-class sapAdminPageSettingTextarea_2_1_2 extends sapAdminPageSetting_2_1_2 {
+class sapAdminPageSettingTextarea_2_2_0 extends sapAdminPageSetting_2_2_0 {
 
 	/*
 	 * Size of this textarea
@@ -45,8 +45,10 @@ class sapAdminPageSettingTextarea_2_1_2 extends sapAdminPageSetting_2_1_2 {
 	public function display_setting() {
 		?>
 
-		<textarea name="<?php echo $this->get_input_name(); ?>" id="<?php echo $this->get_input_name(); ?>" class="<?php echo $this->size; ?>-text"<?php echo !empty( $this->placeholder ) ? ' placeholder="' . esc_attr( $this->placeholder ) . '"' : ''; ?>><?php echo $this->value; ?></textarea>
+		<textarea name="<?php echo $this->get_input_name(); ?>" id="<?php echo $this->get_input_name(); ?>" class="<?php echo $this->size; ?>-text"<?php echo !empty( $this->placeholder ) ? ' placeholder="' . esc_attr( $this->placeholder ) . '"' : ''; ?> <?php echo ( $this->disabled ? 'disabled' : ''); ?>><?php echo $this->value; ?></textarea>
 
+		<?php $this->display_disabled(); ?>
+		
 		<?php
 
 		$this->display_description();

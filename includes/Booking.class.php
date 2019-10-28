@@ -82,6 +82,7 @@ class rtbBooking {
 			'logs' => array(),
 			'ip' => '',
 			'consent_acquired' => '',
+			'reminder_sent' => false,
 		);
 
 		$meta_defaults = apply_filters( 'rtb_booking_metadata_defaults', $meta_defaults );
@@ -457,12 +458,22 @@ class rtbBooking {
 		// Message
 		$this->message = empty( $_POST['rtb-message'] ) ? '' : nl2br( wp_kses_post( stripslashes_deep( $_POST['rtb-message'] ) ) );
 
-		// Post Status (define a default post status is none passed)
+		// Post Status (define a default post status if none passed)
 		if ( !empty( $_POST['rtb-post-status'] ) && array_key_exists( $_POST['rtb-post-status'], $rtb_controller->cpts->booking_statuses ) ) {
 			$this->post_status = sanitize_text_field( stripslashes_deep( $_POST['rtb-post-status'] ) );
+		} elseif ( $this->party < $rtb_controller->settings->get_setting( 'auto-confirm-max-party-size' ) ) {
+			$this->post_status = 'confirmed';
 		} else {
 			$this->post_status = 'pending';
 		}
+		
+		// Check if the post status should be changed to confirmed, based on the maximum number of reservations and/or seats for auto-confirmation
+		if ( $rtb_controller->settings->get_setting( 'auto-confirm-max-reservations' ) ) {
+			$this->post_status = $this->under_max_confirm_reservations() ? 'confirmed' : $this->post_status;
+		}
+		if ( $rtb_controller->settings->get_setting( 'auto-confirm-max-seats' ) ) {
+			$this->post_status = $this->under_max_confirm_seats() ? 'confirmed' : $this->post_status;
+		} 
 
 		// Consent
 		$require_consent = $rtb_controller->settings->get_setting( 'require-consent' );
@@ -614,6 +625,116 @@ class rtbBooking {
 	}
 
 	/**
+	 * Check whether the number of reservations occurring at the same time is below the threshold
+	 * where reservations get automatically confirmed
+	 *
+	 * @since 2.0.0
+	 */
+	public function under_max_confirm_reservations() {
+		global $rtb_controller;
+
+		$max_reservations_setting = $rtb_controller->settings->get_setting( 'auto-confirm-max-reservations' );
+		$max_reservations = substr( $max_reservations_setting, 0, strpos( $max_reservations_setting, '_' ) );
+
+		if ($max_reservations == 'undefined' or $max_reservations == 0) { return; }
+
+		$dining_block_setting = $rtb_controller->settings->get_setting( 'rtb-dining-block-length' );
+		$dining_block = substr( $dining_block_setting, 0, strpos( $dining_block_setting, '_' ) );
+		$dining_block_seconds = ( $dining_block * 60 - 1 ); // Take 1 second off, to avoid bookings that start or end exactly at the beginning of a booking block
+
+		$after_time = strtotime($this->date) - $dining_block_seconds;
+		$before_time = strtotime($this->date) + $dining_block_seconds;
+
+		$args = array(
+			'post_count' => -1,
+			'date_query' => array(
+				'before' => date( 'c', $before_time ),
+				'after' => date( 'c', $after_time )
+			)
+		);
+
+		require_once( RTB_PLUGIN_DIR . '/includes/Query.class.php' );
+		$query = new rtbQuery( $args );
+		
+		$times = array();
+		foreach ( $query->get_bookings() as $booking ) {
+			$times[] = strtotime( $booking->date );
+		}
+
+		sort( $times );
+
+		$auto_confirm = true;
+		$current_times = array();
+		foreach ( $times as $time ) {
+			$current_times[] = $time;
+
+			if ( reset( $current_times ) < $time - $dining_block_seconds ) { array_shift( $current_times ); }
+
+			// Check if we've reached 1 below the max confirmation number, since adding the current booking will put us at the threshold
+			if ( sizeOf( $current_times ) + 1 >= $max_reservations ) { $auto_confirm = false; break; } 
+		}
+
+		return $auto_confirm;
+	}
+
+	/**
+	 * Check whether the number of seats occurring at the same time is below the threshold
+	 * where reservations get automatically confirmed
+	 *
+	 * @since 2.0.0
+	 */
+	public function under_max_confirm_seats() {
+		global $rtb_controller;
+
+		$max_seats_setting = $rtb_controller->settings->get_setting( 'auto-confirm-max-seats' );
+		$max_seats = substr( $max_seats_setting, 0, strpos( $max_seats_setting, '_' ) );
+
+		if ($max_seats == 'undefined' or $max_seats == 0) { return; }
+
+		$dining_block_setting = $rtb_controller->settings->get_setting( 'rtb-dining-block-length' );
+		$dining_block = substr( $dining_block_setting, 0, strpos( $dining_block_setting, '_' ) );
+		$dining_block_seconds = ( $dining_block * 60 - 1 ); // Take 1 second off, to avoid bookings that start or end exactly at the beginning of a booking block
+
+		$after_time = strtotime($this->date) - $dining_block_seconds;
+		$before_time = strtotime($this->date) + $dining_block_seconds;
+
+		$args = array(
+			'post_count' => -1,
+			'date_query' => array(
+				'before' => date( 'c', $before_time ),
+				'after' => date( 'c', $after_time )
+			)
+		);
+
+		require_once( RTB_PLUGIN_DIR . '/includes/Query.class.php' );
+		$query = new rtbQuery( $args );
+		
+		$times = array();
+		foreach ( $query->get_bookings() as $booking ) {
+			$booking_time = strtotime( $booking->date );
+			if ( isset( $times[$booking_time] ) ) { $times[$booking_time] += $booking->party; }
+			else { $times[$booking_time] = $booking->party; }
+		}
+
+		ksort( $times );
+		
+		$auto_confirm = true;
+		$current_seats = array();
+		foreach ( $times as $time  => $seats ) {
+			$current_seats[$time] = $seats;
+
+			reset( $current_seats );
+
+			if ( key ( $current_seats ) < $time - $dining_block_seconds ) { array_shift( $current_seats ); }
+
+			// Check if adding the current party puts us at or above the max confirmation number
+			if ( array_sum( $current_seats ) + $this->party >= $max_seats ) { $auto_confirm = false; break; } 
+		}
+
+		return $auto_confirm;
+	}
+
+	/**
 	 * Add a log entry to the booking
 	 *
 	 * @since 1.3.1
@@ -694,6 +815,14 @@ class rtbBooking {
 
 		if ( !empty( $this->logs ) ) {
 			$meta['logs'] = $this->logs;
+		}
+
+		if ( !empty( $this->reminder_sent ) ) {
+			$meta['reminder_sent'] = $this->reminder_sent;
+		}
+
+		if ( !empty( $this->late_arrival_sent ) ) {
+			$meta['late_arrival_sent'] = $this->late_arrival_sent;
 		}
 
 		$meta = apply_filters( 'rtb_insert_booking_metadata', $meta, $this );

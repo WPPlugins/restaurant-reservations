@@ -8,7 +8,7 @@
  * @package Simple Admin Pages
  */
 
-class sapAdminPageMenu_2_1_2 extends sapAdminPage_2_1_2 {
+class sapAdminPageMenu_2_2_0 extends sapAdminPage_2_2_0 {
 
 	public $setup_function = 'add_menu_page'; // WP function to register the page
 

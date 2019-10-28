@@ -25,7 +25,7 @@
  * @package Simple Admin Pages
  */
 
-class sapAdminPageSettingOpeningHours_2_1_2 extends sapAdminPageSetting_2_1_2 {
+class sapAdminPageSettingOpeningHours_2_2_0 extends sapAdminPageSetting_2_2_0 {
 
 	public $sanitize_callback = 'sanitize_text_field';
 
@@ -121,7 +121,7 @@ class sapAdminPageSettingOpeningHours_2_1_2 extends sapAdminPageSetting_2_1_2 {
 
 		?>
 
-			<table class="sap-opening-hours">
+			<table class="sap-opening-hours <?php echo ( $this->disabled ? 'disabled' : ''); ?>">
 				<tr>
 					<td>
 						<input type="hidden" id="sap-opening-hours-day-<?php echo $i; ?>-name" name="<?php echo $this->get_input_name(); ?>[<?php echo $i; ?>][day_name]" value="<?php echo esc_attr( $this->get_day_name( $this->value[$i]['day'] ) ); ?>">
@@ -143,6 +143,8 @@ class sapAdminPageSettingOpeningHours_2_1_2 extends sapAdminPageSetting_2_1_2 {
 					</td>
 				</tr>
 			</table>
+
+			<?php $this->display_disabled(); ?>	
 
 		<?php
 
