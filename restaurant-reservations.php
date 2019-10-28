@@ -3,7 +3,7 @@
  * Plugin Name: Five Star Restaurant Reservations
  * Plugin URI: http://www.fivestarplugins.com/plugins/five-star-restaurant-reservations/
  * Description: Restaurant reservations made easy. Accept bookings online. Quickly confirm or reject reservations, send email notifications, set booking times and more.
- * Version: 2.0.0
+ * Version: 2.0.1
  * Author: FiveStarPlugins
  * Author URI: https://profiles.wordpress.org/fivestarplugins/
  * Text Domain: restaurant-reservations
@@ -59,6 +59,11 @@ class rtbInit {
 
 		// Add custom roles and capabilities
 		add_action( 'init', array( $this, 'add_roles' ) );
+
+		// Load the plugin permissions
+		require_once( RTB_PLUGIN_DIR . '/includes/Permissions.class.php' );
+		$this->permissions = new rtbPermissions();
+		$this->handle_combination();
 
 		// Load custom post types
 		require_once( RTB_PLUGIN_DIR . '/includes/CustomPostTypes.class.php' );
@@ -143,10 +148,6 @@ class rtbInit {
 
 		// Add links to plugin listing
 		add_filter('plugin_action_links', array( $this, 'plugin_action_links' ), 10, 2);
-
-		// Load the plugin permissions
-		require_once( RTB_PLUGIN_DIR . '/includes/Permissions.class.php' );
-		$this->permissions = new rtbPermissions();
 
 		// Load integrations with other plugins
 		require_once( RTB_PLUGIN_DIR . '/includes/integrations/business-profile.php' );
@@ -270,7 +271,7 @@ class rtbInit {
 		if ( get_option( 'rtb-pro-was-active' ) > time() - 7*24*3600 ) {
 			echo "<div class='rtb-deactivate-pro'>";
 			echo "<p>We've combined the code base for the free and pro versions into one plugin file for easier management.</p>";
-			echo "<p>You still have access to the premium features you purchased.</p>";
+			echo "<p>You still have access to the premium features you purchased, and you can read more about why we've combined them <a href='http://www.fivestarplugins.com/2019/10/21/five-star-restaurant-reservations-new-features-more-options/'>on our blog</a></p>";
 			echo "</div>";
 		}
 		
@@ -405,6 +406,34 @@ class rtbInit {
 	 */
 	public function cron_unschedule_events() {
 		$this->cron->unschedule_events();
+	}
+
+	/**
+	 * Handle the codebase combination
+	 * @since 2.0
+	 */
+	public function handle_combination() {
+		include_once( ABSPATH . 'wp-admin/includes/plugin.php' );
+
+		if ( is_plugin_active( "custom-fields-for-rtb/custom-fields-for-rtb.php" ) ) {
+			update_option('rtb-pro-was-active', time());
+			deactivate_plugins("custom-fields-for-rtb/custom-fields-for-rtb.php");
+		}
+
+		if ( is_plugin_active( "email-templates-for-rtb/email-templates-for-rtb.php" ) ) {
+			update_option('rtb-pro-was-active', time());
+			deactivate_plugins("email-templates-for-rtb/email-templates-for-rtb.php");
+		}
+
+		if ( is_plugin_active( "export-bookings-for-rtb/export-bookings-for-rtb.php" ) ) {
+			update_option('rtb-pro-was-active', time());
+			deactivate_plugins("export-bookings-for-rtb/export-bookings-for-rtb.php");
+		}
+
+		if ( is_plugin_active( "mailchimp-for-rtb/mailchimp-for-rtb.php" ) ) {
+			update_option('rtb-pro-was-active', time());
+			deactivate_plugins("mailchimp-for-rtb/mailchimp-for-rtb.php");
+		}
 	}
 
 }

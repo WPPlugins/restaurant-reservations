@@ -175,6 +175,9 @@ Find answers to even more questions in the [FAQ](http://doc.fivestarplugins.com/
 
 == Changelog ==
 
+= 2.0.1 (2019-10-28) =
+- Fixing an error being thrown if you tried to update while also having the email templates add-on activated
+
 = 2.0.0 (2019-10-28) =
 - <strong>This is a big update with many new features, corrections, revised admin styling, etc., so please take caution and test before updating on a live site (or wait a few days before updating in case some minor corrective updates need to be put out)</strong>
 - The Options pages have a brand new and easy-to-use design, to go hand in hand with the many, many new options!
