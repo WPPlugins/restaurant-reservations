@@ -125,6 +125,7 @@ class rtbCustomFields {
 	 * @since 0.1
 	 */
 	public function add_notification_template_tags( $tags, $notification ) {
+		global $rtb_controller;
 
 		$fields = rtb_get_custom_fields();
 
@@ -138,7 +139,7 @@ class rtbCustomFields {
 			}
 
 			if ( isset( $cf[ $field->slug ] ) ) {
-				$display_val = apply_filters( 'cffrtb_display_value_notification', $this->fields->get_display_value( $cf[ $field->slug ], $field, $checkbox_icon ), $cf[ $field->slug ], $field, $notification );
+				$display_val = apply_filters( 'cffrtb_display_value_notification', $rtb_controller->fields->get_display_value( $cf[ $field->slug ], $field, $checkbox_icon ), $cf[ $field->slug ], $field, $notification );
 			} else {
 				$display_val = '';
 			}
