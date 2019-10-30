@@ -29,6 +29,7 @@ class rtbAJAX {
 
 	public function __construct() {
 
+		add_action( 'wp_ajax_rtb_get_available_time_slots', array( $this, 'get_time_slots' ) );
 		add_action( 'wp_ajax_nopriv_rtb_get_available_time_slots', array( $this, 'get_time_slots' ) );
 	}
 

@@ -3,7 +3,7 @@
  * Plugin Name: Five Star Restaurant Reservations
  * Plugin URI: http://www.fivestarplugins.com/plugins/five-star-restaurant-reservations/
  * Description: Restaurant reservations made easy. Accept bookings online. Quickly confirm or reject reservations, send email notifications, set booking times and more.
- * Version: 2.0.4
+ * Version: 2.0.5
  * Author: FiveStarPlugins
  * Author URI: https://profiles.wordpress.org/fivestarplugins/
  * Text Domain: restaurant-reservations

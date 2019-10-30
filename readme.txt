@@ -175,6 +175,9 @@ Find answers to even more questions in the [FAQ](http://doc.fivestarplugins.com/
 
 == Changelog ==
 
+= 2.0.5 (2019-10-30) =
+- Corrects an error with the max reservations feature when using the booking form while logged in.
+
 = 2.0.4 (2019-10-29) =
 - Corrects an error that was coming up on submission when there was a custom field in the form.
 

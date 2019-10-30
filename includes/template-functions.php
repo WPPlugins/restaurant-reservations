@@ -339,7 +339,7 @@ function rtb_enqueue_assets() {
 				'schedule_closed' => $rtb_controller->settings->get_setting( 'schedule-closed' ),
 				'early_bookings' => is_admin() && current_user_can( 'manage_bookings' ) ? '' : $rtb_controller->settings->get_setting( 'early-bookings' ),
 				'late_bookings' => is_admin() && current_user_can( 'manage_bookings' ) ? '' : $rtb_controller->settings->get_setting( 'late-bookings' ),
-				'enable_max_reservations' => $rtb_controller->settings->get_setting( 'rtb-enable-max-tables' ),
+				'enable_max_reservations' => is_admin() && current_user_can( 'manage_bookings' ) ? false : $rtb_controller->settings->get_setting( 'rtb-enable-max-tables' ),
 				'date_onload' => $rtb_controller->settings->get_setting( 'date-onload' ),
 				'time_interval' => $rtb_controller->settings->get_setting( 'time-interval' ),
 				'first_day' => $rtb_controller->settings->get_setting( 'week-start' ),
