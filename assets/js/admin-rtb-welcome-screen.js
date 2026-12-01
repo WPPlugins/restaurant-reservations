@@ -17,7 +17,13 @@ jQuery(document).ready(function() {
 	jQuery('.rtb-welcome-screen-add-reservations-page-button').on('click', function() {
 		var reservations_page_title = jQuery('.rtb-welcome-screen-add-reservations-page-name input').val();
 
-		var data = 'reservations_page_title=' + reservations_page_title + '&action=rtb_welcome_add_menu_page';
+		var params = {};
+
+		params.action = 'rtb-welcome-add-menu-page';
+		params.nonce = rtb_getting_started.nonce;
+		params.reservations_page_title = reservations_page_title;
+
+		var data = jQuery.param( params );
 		jQuery.post(ajaxurl, data, function(response) {});
 
 		var section = jQuery(this).data('nextaction');
@@ -41,8 +47,18 @@ jQuery(document).ready(function() {
 			schedule_open.push({'weekdays': weekdays, 'time': {'start': start, 'end': end }});
 		}); 
 
-		var data = 'schedule_open=' + JSON.stringify(schedule_open) + '&action=rtb_welcome_set_schedule';
-		jQuery.post(ajaxurl, data, function(response) {});
+		var params = {};
+
+		params.action = 'rtb-welcome-set-schedule';
+		params.nonce = rtb_getting_started.nonce;
+		params.schedule_open = schedule_open;
+
+		var data = jQuery.param( params );
+		jQuery.post(ajaxurl, data, function(response) {
+
+			jQuery( '.rtb-welcome-screen-save-schedule-open-button' ).after( '<div class="rtb-save-message"><div class="rtb-save-message-inside">Schedule has been saved.</div></div>' );
+			jQuery( '.rtb-save-message' ).delay( 2000 ).fadeOut( 400, function() { jQuery( '.rtb-save-message' ).remove(); } );
+		});
 	});
 
 	jQuery('.rtb-welcome-screen-save-options-button').on('click', function() {
@@ -52,8 +68,22 @@ jQuery(document).ready(function() {
 		var late_bookings = jQuery('select[name="late-bookings"]').val();
 		var time_interval = jQuery('select[name="time-interval"]').val();
 
-		var data = 'party_size_min=' + party_size_min + '&party_size=' + party_size + '&early_bookings=' + early_bookings + '&late_bookings=' + late_bookings + '&time_interval=' + time_interval + '&action=rtb_welcome_set_options';
-		jQuery.post(ajaxurl, data, function(response) {});
+		var params = {};
+
+		params.action = 'rtb-welcome-set-options';
+		params.nonce  = rtb_getting_started.nonce;
+		params.party_size_min = party_size_min;
+		params.party_size     = party_size;
+		params.early_bookings = early_bookings;
+		params.late_bookings  = late_bookings;
+		params.time_interval  = time_interval;
+
+		var data = jQuery.param( params );
+		jQuery.post(ajaxurl, data, function(response) {
+
+			jQuery( '.rtb-welcome-screen-save-options-button' ).after( '<div class="rtb-save-message"><div class="rtb-save-message-inside">Options have been saved.</div></div>' );
+			jQuery( '.rtb-save-message' ).delay( 2000 ).fadeOut( 400, function() { jQuery( '.rtb-save-message' ).remove(); } );
+		});
 	});
 });
 

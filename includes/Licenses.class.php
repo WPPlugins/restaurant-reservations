@@ -185,7 +185,7 @@ class rtbLicenses {
 			return;
 		}
 
-		wp_enqueue_style( 'rtb-admin', RTB_PLUGIN_URL . '/assets/css/admin.css' );
+		wp_enqueue_style( 'rtb-admin', RTB_PLUGIN_URL . '/assets/css/admin.css', array(), RTB_VERSION );
 	}
 
 	/**
@@ -215,7 +215,7 @@ class rtbLicenses {
 		?>
 
 		<div class="error">
-			<p><?php echo $msg; ?></p>
+			<p><?php echo esc_html( $msg ); ?></p>
 		</div>
 
 		<?php

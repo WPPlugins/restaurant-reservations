@@ -24,6 +24,8 @@ class rtbCustomPostTypes {
 		// Set up $booking_statuses array and register new post statuses
 		add_action( 'init', array( $this, 'set_booking_statuses' ) );
 		add_filter( 'rtb_post_statuses_args' , array( $this, 'add_arrived_status' ) );
+		add_filter( 'rtb_post_statuses_args' , array( $this, 'add_cancelled_status' ) );
+		add_filter( 'rtb_post_statuses_args' , array( $this, 'add_payment_failed_status' ) );
 
 		// Display the count of pending bookings
 		add_action( 'admin_footer', array( $this, 'show_pending_count' ) );
@@ -116,6 +118,7 @@ class rtbCustomPostTypes {
 			'label'						=> _x( 'Pending', 'Booking status when it is pending review', 'restaurant-reservations' ),
 			'default'					=> true, // Whether or not this status is part of WP Core
 			'user_selectable'			=> true, // Whether or not a user can set a booking to this status
+			'label_count' 				=> _n_noop( 'Pending <span class="count">(%s)</span>', 'Pending <span class="count">(%s)</span>', 'restaurant-reservations' ),
 		);
 
 		$this->booking_statuses['confirmed'] = array (
@@ -152,16 +155,49 @@ class rtbCustomPostTypes {
 
 	}
 
+
+	/**
+	* @since 2.1.0
+	* Always register cancellation so existing authenticated cancellation links work.
+	* The settings control list visibility, not whether the status is valid.
+	*/
+	public function add_cancelled_status( $booking_statuses = array() ) {
+		global $rtb_controller;
+
+		$visible = (bool) ( $rtb_controller->settings->get_setting( 'allow-cancellations' ) || $rtb_controller->settings->get_setting( 'show-cancelled-status' ) );
+		$booking_statuses['cancelled'] = array(
+				'label'                     => _x( 'Cancelled', 'The guest has cancelled their reservation themselves.', 'restaurant-reservations' ),
+				'default'					=> false, // Whether or not this status is part of WP Core
+				'user_selectable'			=> false, // Whether or not a user can set a booking to this status
+				'public'                    => false,
+				'exclude_from_search'       => true,
+				'show_in_admin_all_list'    => $visible,
+				'show_in_admin_status_list' => $visible,
+				'label_count'               => _n_noop( 'Cancelled <span class="count">(%s)</span>', 'Cancelled <span class="count">(%s)</span>', 'restaurant-reservations' )
+		);
+
+		return $booking_statuses;
+	}
+
+	/** Default lists retain the visibility preference without invalidating cancellation. */
+	public function get_query_statuses() {
+		$statuses = array_keys( $this->booking_statuses );
+		if ( isset( $this->booking_statuses['cancelled'] ) && empty( $this->booking_statuses['cancelled']['show_in_admin_all_list'] ) ) {
+			$statuses = array_values( array_diff( $statuses, array( 'cancelled' ) ) );
+		}
+		return $statuses;
+	}
+
+
 	/**
 	* @since 2.0.0
 	* Adds in an "Arrived" status if the option to check guests in on arrival 
 	* has been toggled on.
 	*/
 	public function add_arrived_status( $booking_statuses = array() ) {
-		global $rtb_controller;
-
-		if ( $rtb_controller->settings->get_setting( 'view-bookings-arrivals' ) ) {
-			$booking_statuses['arrived'] = array(
+		// FOH walk-ins and staff service controls use the existing Arrived state
+		// even when the paid public arrivals view is not configured.
+		$booking_statuses['arrived'] = array(
 				'label'                     => _x( 'Arrived', 'The guests have arrived for their reservation', 'restaurant-reservations' ),
 				'default'					=> false, // Whether or not this status is part of WP Core
 				'user_selectable'			=> true, // Whether or not a user can set a booking to this status
@@ -170,6 +206,41 @@ class rtbCustomPostTypes {
 				'show_in_admin_all_list'    => true,
 				'show_in_admin_status_list' => true,
 				'label_count'               => _n_noop( 'Arrived <span class="count">(%s)</span>', 'Arrived <span class="count">(%s)</span>', 'restaurant-reservations' )
+		);
+
+		return $booking_statuses;
+	}
+
+	/**
+	* @since 2.1.9
+	* Adds in a "Payment Failed" status if the option to require deposits when
+	* booking a reservation has been toggled on.
+	*/
+	public function add_payment_failed_status( $booking_statuses = array() ) {
+		global $rtb_controller;
+
+		if ( $rtb_controller->settings->get_setting( 'require-deposit' ) ) {
+			$booking_statuses['payment_failed'] = array(
+				'label'                     => _x( 'Payment Failed', 'The guest has tried to make a payment but it was declined.', 'restaurant-reservations' ),
+				'default'					=> false, // Whether or not this status is part of WP Core
+				'user_selectable'			=> false, // Whether or not a user can set a booking to this status
+				'public'                    => false,
+				'exclude_from_search'       => true,
+				'show_in_admin_all_list'    => true,
+				'show_in_admin_status_list' => true,
+				'label_count'               => _n_noop( 'Payment Failed <span class="count">(%s)</span>', 'Payment Failed <span class="count">(%s)</span>', 'restaurant-reservations' )
+			);
+
+			// This is an intermediate status when payment is pending
+			$booking_statuses['payment_pending'] = array(
+				'label'						=> _x( 'Payment Pending', 'The guest has booked but payment is pending', 'restaurant-reservations' ),
+				'default'					=> false, // Whether or not this status is part of WP Core
+				'user_selectable' => false, // Whether or not a user can set a booking to this status
+				'public'          => false,
+				'exclude_from_search'       => true,
+				'show_in_admin_all_list'    => true,
+				'show_in_admin_status_list' => true,
+				'label_count'               => _n_noop( 'Payment Pending <span class="count">(%s)</span>', 'Payment Pending <span class="count">(%s)</span>', 'restaurant-reservations' )
 			);
 		}
 
@@ -238,10 +309,10 @@ class rtbCustomPostTypes {
 		if ( !empty( $_GET['status'] ) && $_GET['status'] == 'trash' ) {
 			$screen = get_current_screen();
 			if ( $screen->base == 'toplevel_page_rtb-bookings' ) {
-				$result = wp_delete_post( $id, true );
+				$result = rtbBookingAdmission::delete( $id, true );
 			}
 		} else {
-			$result = wp_trash_post( $id );
+			$result = rtbBookingAdmission::delete( $id );
 		}
 
 		if ( $result === false ) {
@@ -266,9 +337,9 @@ class rtbCustomPostTypes {
 			return false;
 		}
 
-		$booking = get_post( $id );
+		$booking = new rtbBooking( $id );
 
-		if ( !$this->is_valid_booking_post_object( $booking ) ) {
+		if ( ! $booking->load_post( $id ) ) {
 			return false;
 		}
 
@@ -276,15 +347,8 @@ class rtbCustomPostTypes {
 			return null;
 		}
 
-		$result = wp_update_post(
-			array(
-				'ID'			=> $id,
-				'post_status'	=> $status,
-				'edit_date'		=> current_time( 'mysql' ),
-			)
-		);
-
-		return $result ? true : false;
+		$result = rtbBookingAdmission::mutate( $id, array( 'status' => $status ), '', get_current_user_id(), false, true );
+		return ! is_wp_error( $result );
 	}
 
 	/**
@@ -315,13 +379,9 @@ class rtbCustomPostTypes {
 	 */
 	public function show_pending_count() {
 
-		$pending_count = get_option( 'rtb_pending_count' );
-
-		if ( $pending_count === false ) {
-			global $rtb_controller;
-			$rtb_controller->cpts->update_pending_count();
-			$pending_count = get_option( 'rtb_pending_count', 0 );
-		}
+		global $rtb_controller;
+		$rtb_controller->cpts->update_pending_count();
+		$pending_count = get_option( 'rtb_pending_count', 0 );
 
 		if ( !$pending_count ) {
 			return;
@@ -356,7 +416,7 @@ class rtbCustomPostTypes {
 		$current_date_time = date( 'Y-m-d H:i:s', current_time( 'timestamp' ) - HOUR_IN_SECONDS );
 		$count = $wpdb->get_var(
 			$wpdb->prepare(
-				"SELECT COUNT(*) FROM {$wpdb->prefix}posts WHERE post_type=%s AND post_status='pending' AND post_date>=%s;",
+				"SELECT COUNT(ID) FROM {$wpdb->prefix}posts WHERE post_type=%s AND post_status='pending' AND post_date>=%s;",
 				RTB_BOOKING_POST_TYPE,
 				$current_date_time
 			)

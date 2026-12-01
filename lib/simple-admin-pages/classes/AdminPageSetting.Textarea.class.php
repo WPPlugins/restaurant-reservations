@@ -9,7 +9,7 @@
  * @todo textareas should have an option to swap new lines for <br>s
  */
 
-class sapAdminPageSettingTextarea_2_2_0 extends sapAdminPageSetting_2_2_0 {
+class sapAdminPageSettingTextarea_2_7_4_rtb extends sapAdminPageSetting_2_7_4_rtb {
 
 	/*
 	 * Size of this textarea
@@ -19,6 +19,8 @@ class sapAdminPageSettingTextarea_2_2_0 extends sapAdminPageSetting_2_2_0 {
 	 * style for full-width textareas.
 	 */
 	public $size = 'small';
+
+	public $placeholder;
 
 	public $sanitize_callback = 'wp_kses_post';
 
@@ -45,14 +47,14 @@ class sapAdminPageSettingTextarea_2_2_0 extends sapAdminPageSetting_2_2_0 {
 	public function display_setting() {
 		?>
 
-		<textarea name="<?php echo $this->get_input_name(); ?>" id="<?php echo $this->get_input_name(); ?>" class="<?php echo $this->size; ?>-text"<?php echo !empty( $this->placeholder ) ? ' placeholder="' . esc_attr( $this->placeholder ) . '"' : ''; ?> <?php echo ( $this->disabled ? 'disabled' : ''); ?>><?php echo $this->value; ?></textarea>
+		<fieldset <?php $this->print_conditional_data(); ?> <?php $this->print_setting_type_data(); ?>>
+			<textarea name="<?php echo esc_attr( $this->get_input_name() ); ?>" id="<?php echo esc_attr( $this->get_input_name() ); ?>" class="<?php echo esc_attr( $this->size ); ?>-text"<?php echo !empty( $this->placeholder ) ? ' placeholder="' . esc_attr( $this->placeholder ) . '"' : ''; ?> <?php echo ( $this->disabled ? 'disabled' : ''); ?> <?php $this->print_conditional_data(); ?> <?php $this->print_setting_type_data(); ?>><?php echo esc_textarea( $this->value ); ?></textarea>
 
-		<?php $this->display_disabled(); ?>
-		
+			<?php $this->display_disabled(); ?>
+		</fieldset>
+
 		<?php
-
 		$this->display_description();
-
 	}
 
 }

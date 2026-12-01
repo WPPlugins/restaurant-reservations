@@ -17,7 +17,7 @@
  * @package Simple Admin Pages
  */
 
-class sapAdminPageSettingToggle_2_2_0 extends sapAdminPageSetting_2_2_0 {
+class sapAdminPageSettingToggle_2_7_4_rtb extends sapAdminPageSetting_2_7_4_rtb {
 
 	public $sanitize_callback = 'sanitize_text_field';
 
@@ -29,18 +29,20 @@ class sapAdminPageSettingToggle_2_2_0 extends sapAdminPageSetting_2_2_0 {
 
 		$input_name = $this->get_input_name();
 
+		if ( ! isset( $this->value ) ) { $this->value = $this->get_default_setting(); }
+
 		?>
 
-		<fieldset>
-			<div class="rtb-admin-hide-radios">
-				<input type="checkbox" name="<?php echo $input_name; ?>" id="<?php echo $input_name; ?>" value="1"<?php if( $this->value == '1' ) : ?> checked="checked"<?php endif; ?> <?php echo ( $this->disabled ? 'disabled' : ''); ?>>
-				<label for="<?php echo $input_name; ?>"><?php echo $this->label; ?></label>
+		<fieldset <?php $this->print_conditional_data(); ?> <?php $this->print_setting_type_data(); ?>>
+			<div class="sap-admin-hide-radios">
+				<input type="checkbox" name="<?php echo esc_attr( $input_name ); ?>" id="<?php echo esc_attr( $input_name ); ?>" value="1"<?php if( $this->value == '1' ) : ?> checked="checked"<?php endif; ?> <?php echo ( $this->disabled ? 'disabled' : ''); ?> <?php $this->print_conditional_data(); ?> <?php $this->print_setting_type_data(); ?>>
+				<label for="<?php echo esc_attr( $input_name ); ?>"><?php echo esc_html( $this->title ); ?></label>
 			</div>
-			<label class="rtb-admin-switch">
-				<input type="checkbox" class="rtb-admin-option-toggle" data-inputname="<?php echo $input_name; ?>" <?php if($this->value == '1') {echo "checked='checked'";} ?> <?php echo ( $this->disabled ? 'disabled' : ''); ?>>
-				<span class="rtb-admin-switch-slider round"></span>
+			<label class="sap-admin-switch">
+				<input type="checkbox" class="sap-admin-option-toggle" data-inputname="<?php echo esc_attr( $input_name ); ?>" <?php if($this->value == '1') {echo "checked='checked'";} ?> <?php echo ( $this->disabled ? 'disabled' : ''); ?>>
+				<span class="sap-admin-switch-slider round"></span>
 			</label>
-			<?php $this->display_disabled(); ?>		
+			<?php $this->display_disabled(); ?>
 		</fieldset>
 
 		<?php

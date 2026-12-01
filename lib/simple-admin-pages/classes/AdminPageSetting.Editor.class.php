@@ -7,7 +7,7 @@
  * @package Simple Admin Pages
  */
 
-class sapAdminPageSettingEditor_2_2_0 extends sapAdminPageSetting_2_2_0 {
+class sapAdminPageSettingEditor_2_7_4_rtb extends sapAdminPageSetting_2_7_4_rtb {
 
 	public $sanitize_callback = 'wp_kses_post';
 
@@ -35,7 +35,13 @@ class sapAdminPageSettingEditor_2_2_0 extends sapAdminPageSetting_2_2_0 {
 
 		$value = empty( $this->value ) && !empty( $this->default ) ? $this->default : $this->value;
 
-		wp_editor( $value, preg_replace( '/[^\da-z]/i', '', $this->id), $this->args );
+		?>
+
+		<fieldset <?php $this->print_conditional_data(); ?> <?php $this->print_setting_type_data(); ?>>
+			<?php wp_editor( $value, preg_replace( '/[^\da-z]/i', '', $this->id), $this->args ); ?>
+		</fieldset>
+
+		<?php 
 
 		$this->display_description();
 

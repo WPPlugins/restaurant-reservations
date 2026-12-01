@@ -19,7 +19,7 @@
  * @package Simple Admin Pages
  */
 
-class sapAdminPageSettingSelectTaxonomy_2_2_0 extends sapAdminPageSetting_2_2_0 {
+class sapAdminPageSettingSelectTaxonomy_2_7_4_rtb extends sapAdminPageSetting_2_7_4_rtb {
 
 	public $sanitize_callback = 'intval';
 
@@ -41,11 +41,15 @@ class sapAdminPageSettingSelectTaxonomy_2_2_0 extends sapAdminPageSetting_2_2_0 
 	 */
 	public function display_setting() {
 
-		$terms = get_terms( $this->taxonomies, $this->args );
+		$this->args['taxonomy'] = $this->taxonomies;
+
+		$terms = get_terms( $this->args );
 
 		?>
 
-			<select name="<?php echo $this->get_input_name(); ?>" id="<?php echo $this->get_input_name(); ?>" <?php echo ( $this->disabled ? 'disabled' : ''); ?>>
+		<fieldset <?php $this->print_conditional_data(); ?> <?php $this->print_setting_type_data(); ?>>
+
+			<select name="<?php echo esc_attr( $this->get_input_name() ); ?>" id="<?php echo esc_attr( $this->get_input_name() ); ?>" <?php echo ( $this->disabled ? 'disabled' : ''); ?>>
 
 				<?php if ( $this->blank_option === true ) : ?>
 					<option></option>
@@ -58,6 +62,8 @@ class sapAdminPageSettingSelectTaxonomy_2_2_0 extends sapAdminPageSetting_2_2_0 
 			</select>
 
 			<?php $this->display_disabled(); ?>	
+
+		</fieldset>
 
 		<?php
 

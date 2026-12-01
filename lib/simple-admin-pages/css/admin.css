@@ -104,7 +104,8 @@ input.sap-opening-hours-hours {
 	text-align: center;
 }
 .sap-scheduler-date .label,
-.sap-scheduler-date-input label {
+.sap-scheduler-date-input label,
+.sap-scheduler-date-range-input label {
 	display: block;
 	font-style: italic;
 	text-align: left;
@@ -118,19 +119,33 @@ input.sap-opening-hours-hours {
 .sap-scheduler-date label {
 	display: block;
 }
-.sap-scheduler-date-input {
+/* .sap-scheduler-date-input,
+.sap-scheduler-date-range-input {
 	display: none;
 	margin-top: 1em;
-}
-.sap-scheduler-date.date .sap-scheduler-weeks,
-.sap-scheduler-date.date .sap-scheduler-weekdays {
-	display: none;
-}
+} */
+
 .sap-scheduler-date.weekly .sap-scheduler-weeks,
-.sap-scheduler-date.date .sap-scheduler-weeks {
+.sap-scheduler-date.weekly .sap-scheduler-date-input,
+.sap-scheduler-date.weekly .sap-scheduler-date-range-input,
+
+.sap-scheduler-date.monthly .sap-scheduler-date-input,
+.sap-scheduler-date.monthly .sap-scheduler-date-range-input,
+
+.sap-scheduler-date.date .sap-scheduler-weekdays,
+.sap-scheduler-date.date .sap-scheduler-weeks,
+.sap-scheduler-date.date .sap-scheduler-date-range-input,
+
+/* date_range with underscore is directly from php, where everywhere date_range is with underscore */
+.sap-scheduler-date.date_range .sap-scheduler-weekdays,
+.sap-scheduler-date.date_range .sap-scheduler-date-input,
+.sap-scheduler-date.date_range .sap-scheduler-weeks {
 	display: none;
 }
-.sap-scheduler-date.date .sap-scheduler-date-input {
+.sap-scheduler-date.weekly .sap-scheduler-weekdays
+.sap-scheduler-date.monthly .sap-scheduler-weeks,
+.sap-scheduler-date.date .sap-scheduler-date-input,
+.sap-scheduler-date.date-range .sap-scheduler-date-range-input {
 	display: block;
 }
 .sap-scheduler-time {

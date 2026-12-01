@@ -7,14 +7,27 @@
  * @package Simple Admin Pages
  */
 
-class sapAdminPageSection_2_2_0 {
+class sapAdminPageSection_2_7_4_rtb {
 
 	// Page defaults
 	public $id; // unique id for this section
+	public $page; // id of the menu/submenu page this section is attached to
+	public $tab; // optional id of the parent tab (if) for this section
 	public $title; // optional title to display above this section
 	public $description; // optional description of the section
+	public $icon; // section icon
+	public $is_tab = false; // whether this section should be a tab (parent) section
 	public $settings = array(); // Array of settings to display in this option set
+	public $rank; // optional ordering rank for this section
 	public $disabled = false; // whether a setting should be disabled
+	public $ultimate_needed; // whether a the ultimate version of a plugin is needed for this section
+	public $disabled_image; // image to overlay when a section is disabled
+	public $purchase_link; // link to purchase, when a section is disabled
+	public $tutorial_yt_id; // optional ID of a YouTube tutorial for this section
+	public $settings_type_toggle_options; // optional toggle at the top of the page for switching available options
+	public $show_submit_button; // whether or not to display options save button
+	public $callback; // optional function to call to display a particular section
+	public $page_id; // page id parameter
 
 	// Array to store errors
 	public $errors = array();
@@ -37,7 +50,6 @@ class sapAdminPageSection_2_2_0 {
 				)
 			);
 		}
-
 	}
 
 	/**
@@ -123,7 +135,7 @@ class sapAdminPageSection_2_2_0 {
 		if ( !empty( $this->description ) ) :
 		?>
 
-			<p class="description"><?php echo $this->description; ?></p>
+			<p class="description"><?php echo esc_html( $this->description ); ?></p>
 
 		<?php
 		endif;
@@ -132,13 +144,13 @@ class sapAdminPageSection_2_2_0 {
 
 		?>
 
-			<?php echo ( isset($this->purchase_link ) ? "<div class='rtb-premium-options-table-overlay'>" : '' ); ?>
+			<?php echo ( isset($this->purchase_link ) ? "<div class='sap-premium-options-table-overlay'>" : '' ); ?>
 				<div class="section-disabled">
-					<img src="<?php echo RTB_PLUGIN_URL; ?>/assets/img/options-asset-lock.png" alt="Upgrade to Five-Star Restaurant Reservations Premium">
-					<p>Access this section by by upgrading to premium</p>
-					<a href="https://www.fivestarplugins.com/plugins/five-star-restaurant-reservations/" class="rtb-dashboard-get-premium-widget-button" target="_blank">UPGRADE NOW</a>
+					<img src="<?php echo esc_attr( plugins_url( '../img/options-asset-lock.png', __FILE__ ) ); ?>" alt="Upgrade to Premium">
+					<p>Access this section by upgrading to <?php echo ( ! empty( $this->ultimate_needed ) ? 'ultimate' : 'premium' ); ?></p>
+					<a href="<?php echo esc_url( add_query_arg( 'utm_content', $this->id, $this->purchase_link ) ); ?>" class="sap-dashboard-get-premium-widget-button" target="_blank">UPGRADE NOW</a>
 				</div>
-			<?php echo ( isset($this->purchase_link ) ? "</div>" : '' ); ?>
+			<?php echo ( isset( $this->purchase_link ) ? "</div>" : '' ); ?>
 
 		<?php
 
@@ -150,7 +162,13 @@ class sapAdminPageSection_2_2_0 {
 	 * @since 1.0
 	 */
 	public function add_settings_section() {
-		add_settings_section( $this->id, $this->title, array( $this, 'display_section' ), $this->get_page_slug() );
+
+		// Callback can be overridden from outside the class.
+		$callback = property_exists( $this, 'callback' ) && is_callable( $this->callback )
+			? $this->callback
+			: array( $this, 'display_section' );
+
+		add_settings_section( $this->id, $this->title, $callback, $this->get_page_slug() );
 	}
 
 	/**

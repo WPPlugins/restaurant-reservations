@@ -26,6 +26,8 @@ class rtbCompatibility {
 		// Run a filter deprecrated in 1.4.3
 		add_filter( 'rtb_bookings_table_views_date_range', array( $this, 'rtn_bookings_table_views_schedule' ) );
 
+		add_action( 'admin_init', array($this, 'check_rtb_version' ) );
+
 		// Make sure custom fields don't completely disappear in 1.5, should no longer be needed
 		//add_action( 'admin_init', array( $this, 'maybe_bridge_cffrtb_to_1_5' ) );
 
@@ -59,6 +61,16 @@ class rtbCompatibility {
 	 */
 	public function rtn_bookings_table_views_schedule( $views ) {
 		return apply_filters( 'rtn_bookings_table_views_schedule', $views );
+	}
+
+	public function check_rtb_version() {
+		global $rtb_controller;
+
+		if ( get_option( 'rtb-version' ) != RTB_VERSION ) {
+			$rtb_controller->permissions->set_permissions();
+
+			update_option( 'rtb-version', RTB_VERSION );
+		}
 	}
 
 	/**

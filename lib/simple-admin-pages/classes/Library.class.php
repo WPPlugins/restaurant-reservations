@@ -1,5 +1,5 @@
 <?php
-if ( !class_exists( 'sapLibrary_2_2_0' ) ) {
+if ( !class_exists( 'sapLibrary_2_7_4_rtb' ) ) {
 /**
  * This library class loads and provides access to the correct version of the
  * Simple Admin Pages library.
@@ -7,10 +7,10 @@ if ( !class_exists( 'sapLibrary_2_2_0' ) ) {
  * @since 1.0
  * @package Simple Admin Pages
  */
-class sapLibrary_2_2_0 {
+class sapLibrary_2_7_4_rtb {
 
 	// Version of the library
-	private $version = '2.2.0';
+	private $version = '2.7.4.rtb';
 
 	// A full URL to the library which is used to correctly link scripts and
 	// stylesheets.
@@ -35,11 +35,23 @@ class sapLibrary_2_2_0 {
 	// during development.
 	public $debug_mode = false;
 
+	public $available_themes = [
+		'purple',
+		'blue',
+		'ait'
+	];
+
+	public $current_theme = 'blue';
+
 	/**
 	 * Initialize the library with the appropriate version
 	 * @since 1.0
 	 */
 	public function __construct( $args ) {
+
+		if ( ! defined( 'SAP_VERSION' ) ) {
+			define( 'SAP_VERSION', '2.7.4.rtb' );
+		}
 
 		// If no URL path to the library is passed, we won't be able to add the
 		// CSS and Javascript to the admin panel
@@ -65,6 +77,11 @@ class sapLibrary_2_2_0 {
 		// Set the debug mode
 		if ( isset( $args['debug_mode'] ) && $args['debug_mode'] === true ) {
 			$this->debug_mode = true;
+		}
+
+		// Set the current theme
+		if ( isset( $args['theme'] ) && in_array( $args['theme'], $this->available_themes ) ) {
+			$this->current_theme = $args['theme'];
 		}
 
 		// Ensure we have access to WordPress' plugin functions
@@ -125,6 +142,10 @@ class sapLibrary_2_2_0 {
 				require_once('AdminPageSetting.Text.class.php');
 				return $this->get_versioned_classname( 'sapAdminPageSettingText' );
 
+			case 'number' :
+				require_once('AdminPageSetting.Number.class.php');
+				return $this->get_versioned_classname( 'sapAdminPageSettingNumber' );
+
 			case 'colorpicker' :
 				require_once('AdminPageSetting.ColorPicker.class.php');
 				return $this->get_versioned_classname( 'sapAdminPageSettingColorPicker' );
@@ -140,6 +161,10 @@ class sapLibrary_2_2_0 {
 			case 'toggle' :
 				require_once('AdminPageSetting.Toggle.class.php');
 				return $this->get_versioned_classname( 'sapAdminPageSettingToggle' );
+
+			case 'image' :
+				require_once('AdminPageSetting.Image.class.php');
+				return $this->get_versioned_classname( 'sapAdminPageSettingImage' );
 
 			case 'radio' :
 				require_once('AdminPageSetting.Radio.class.php');
@@ -160,6 +185,10 @@ class sapLibrary_2_2_0 {
 			case 'post' :
 				require_once('AdminPageSetting.SelectPost.class.php');
 				return $this->get_versioned_classname( 'sapAdminPageSettingSelectPost' );
+
+			case 'menu' :
+				require_once('AdminPageSetting.SelectMenu.class.php');
+				return $this->get_versioned_classname( 'sapAdminPageSettingSelectMenu' );
 
 			case 'taxonomy' :
 				require_once('AdminPageSetting.SelectTaxonomy.class.php');
@@ -185,6 +214,18 @@ class sapLibrary_2_2_0 {
 				require_once('AdminPageSetting.Address.class.php');
 				return $this->get_versioned_classname( 'sapAdminPageSettingAddress' );
 
+			case 'file-upload' :
+				require_once('AdminPageSetting.FileUpload.class.php');
+				return $this->get_versioned_classname( 'sapAdminPageSettingFileUpload' );
+
+			case 'ordering-table' :
+				require_once('AdminPageSetting.Ordering.class.php');
+				return $this->get_versioned_classname( 'sapAdminPageSettingOrdering' );
+
+			case 'time' :
+				require_once('AdminPageSetting.Time.class.php');
+				return $this->get_versioned_classname( 'sapAdminPageSettingTime' );
+
 			case 'mcapikey' :
 				require_once('AdminPageSetting.McApiKey.class.php');
 				return $this->get_versioned_classname( 'mcfrtbAdminPageSettingMcApiKey' );
@@ -193,6 +234,10 @@ class sapLibrary_2_2_0 {
 				require_once('AdminPageSetting.McListMerge.class.php');
 				return $this->get_versioned_classname( 'mcfrtbAdminPageSettingMcListMerge' );
 
+			case 'password' :
+				require_once('AdminPageSetting.Password.class.php');
+				return $this->get_versioned_classname( 'sapAdminPageSettingPassword' );
+	
 			default :
 
 				// Exit early if a custom type is declared without providing the
@@ -301,6 +346,20 @@ class sapLibrary_2_2_0 {
 			$this->pages[ $page ]->sections[ $section ]->add_setting( new $class( $args ) );
 		}
 
+	}
+
+	/**
+	 * Removes a setting from a section after it's been initialized
+	 *
+	 * @since 2.6.15
+	 */
+	public function remove_setting( $page, $section, $setting_id ) {
+
+		if ( !isset( $this->pages[ $page ] ) || !isset( $this->pages[ $page ]->sections[ $section ] ) || !isset( $this->pages[ $page ]->sections[ $section ]->settings[ $setting_id ] ) ) {
+			return false;
+		}
+
+		unset( $this->pages[ $page ]->sections[ $section ]->settings[ $setting_id ] );
 	}
 
 	/**
@@ -416,7 +475,42 @@ class sapLibrary_2_2_0 {
 
 			// Only enqueue assets for the current page
 			if ( strpos( $screen->base, $page_id ) !== false ) {
-				wp_enqueue_style( 'sap-admin-style-' . $this->version, $this->lib_url . 'css/admin.css' );
+
+				// Theme specifc files
+				switch ($this->current_theme) {
+					case 'blue':
+						wp_enqueue_style(
+							'sap-admin-settings-css-blue-' . $this->version, 
+							$this->lib_url . 'css/admin-settings-blue.css', 
+							array(), 
+							$this->version
+						);
+						break;
+
+					case 'purple':
+						wp_enqueue_style(
+							'sap-admin-settings-css-purple-' . $this->version, 
+							$this->lib_url . 'css/admin-settings-purple.css', 
+							array(), 
+							$this->version
+						);
+						break;
+
+					case 'ait':
+						wp_enqueue_style(
+							'sap-admin-settings-css-ait-' . $this->version, 
+							$this->lib_url . 'css/admin-settings-ait.css', 
+							array(), 
+							$this->version
+						);
+						break;
+				}
+
+				wp_enqueue_style( 'sap-admin-style-' . $this->version, $this->lib_url . 'css/admin.css', array(), $this->version );
+				wp_enqueue_style( 'sap-spectrum-css-' . $this->version, $this->lib_url . 'css/spectrum.css', array(), $this->version );
+				wp_enqueue_style( 'sap-admin-settings-css-' . $this->version, $this->lib_url . 'css/admin-settings.css', array(), $this->version );
+				wp_enqueue_script( 'sap-spectrum-js-' . $this->version, $this->lib_url . 'js/spectrum.js', array( 'jquery' ), $this->version );
+				wp_enqueue_script( 'sap-admin-settings-js-' . $this->version, $this->lib_url . 'js/admin-settings.js', array( 'jquery', 'sap-spectrum-js-' . $this->version ), $this->version );
 				wp_enqueue_media();
 
 				foreach ( $page->sections as $section ) {

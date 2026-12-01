@@ -48,7 +48,7 @@ class rtbAddons {
 			<?php do_action( 'rtb_addons_pre' ); ?>
 			<div class="rtb-addons">
 				<div class="addon addon-custom-fields">
-					<a href="https://themeofthecrop.com/plugins/restaurant-reservations/custom-fields/<?php echo $url_params; ?>">
+					<a href="https://www.fivestarplugins.com/plugins/five-star-restaurant-reservations/">
 						<img src="<?php echo RTB_PLUGIN_URL . '/assets/img/custom-fields.png'; ?>">
 					</a>
 					<h3><?php esc_html_e( 'Custom Fields', 'restaurant-reservations' ); ?></h3>
@@ -57,14 +57,14 @@ class rtbAddons {
 							<?php esc_html_e( 'Plan your dinner service better by asking for special seating requests, dietary needs and more when customers book online.', 'restaurant-reservations' ); ?>
 						</div>
 						<div class="action">
-							<a href="https://themeofthecrop.com/plugins/restaurant-reservations/custom-fields/<?php echo $url_params; ?>" class="button button-primary" target="_blank">
+							<a href="https://www.fivestarplugins.com/plugins/five-star-restaurant-reservations/" class="button button-primary" target="_blank">
 								<?php esc_html_e( 'Learn More', 'restaurant-reservations' ); ?>
 							</a>
 						</div>
 					</div>
 				</div>
 				<div class="addon addon-export-bookings">
-					<a href="https://themeofthecrop.com/plugins/restaurant-reservations/export-bookings/<?php echo $url_params; ?>">
+					<a href="https://www.fivestarplugins.com/plugins/five-star-restaurant-reservations/">
 						<img src="<?php echo RTB_PLUGIN_URL . '/assets/img/export-bookings.png'; ?>">
 					</a>
 					<h3><?php esc_html_e( 'Export Bookings', 'restaurant-reservations' ); ?></h3>
@@ -73,14 +73,14 @@ class rtbAddons {
 							<?php esc_html_e( 'Easily print your bookings in a PDF or export them to an Excel/CSV file so you can analyze patterns, cull customer data and import bookings into other services.', 'restaurant-reservations' ); ?>
 						</div>
 						<div class="action">
-							<a href="https://themeofthecrop.com/plugins/restaurant-reservations/export-bookings/<?php echo $url_params; ?>" class="button button-primary" target="_blank">
+							<a href="https://www.fivestarplugins.com/plugins/five-star-restaurant-reservations/" class="button button-primary" target="_blank">
 								<?php esc_html_e( 'Learn More', 'restaurant-reservations' ); ?>
 							</a>
 						</div>
 					</div>
 				</div>
 				<div class="addon addon-email-templates">
-					<a href="https://themeofthecrop.com/plugins/restaurant-reservations/email-templates/<?php echo $url_params; ?>">
+					<a href="https://www.fivestarplugins.com/plugins/five-star-restaurant-reservations/">
 						<img src="<?php echo RTB_PLUGIN_URL . '/assets/img/email-templates.png'; ?>">
 					</a>
 					<h3><?php esc_html_e( 'Email Templates', 'restaurant-reservations' ); ?></h3>
@@ -89,14 +89,14 @@ class rtbAddons {
 							<?php esc_html_e( 'Send beautiful email notifications with your own logo and brand colors when your customers make a reservation.', 'restaurant-reservations' ); ?>
 						</div>
 						<div class="action">
-							<a href="https://themeofthecrop.com/plugins/restaurant-reservations/email-templates/<?php echo $url_params; ?>" class="button button-primary" target="_blank">
+							<a href="https://www.fivestarplugins.com/plugins/five-star-restaurant-reservations/" class="button button-primary" target="_blank">
 								<?php esc_html_e( 'Learn More', 'restaurant-reservations' ); ?>
 							</a>
 						</div>
 					</div>
 				</div>
 				<div class="addon addon-mailchimp">
-					<a href="https://themeofthecrop.com/plugins/restaurant-reservations/mailchimp/<?php echo $url_params; ?>">
+					<a href="https://www.fivestarplugins.com/plugins/five-star-restaurant-reservations/">
 						<img src="<?php echo RTB_PLUGIN_URL . '/assets/img/mailchimp.png'; ?>">
 					</a>
 					<h3><?php esc_html_e( 'MailChimp', 'restaurant-reservations' ); ?></h3>
@@ -105,7 +105,7 @@ class rtbAddons {
 							<?php esc_html_e( 'Subscribe requests to your MailChimp mailing list and watch your subscription rates grow effortlessly.', 'restaurant-reservations' ); ?>
 						</div>
 						<div class="action">
-							<a href="https://themeofthecrop.com/plugins/restaurant-reservations/mailchimp/<?php echo $url_params; ?>" class="button button-primary" target="_blank">
+							<a href="https://www.fivestarplugins.com/plugins/five-star-restaurant-reservations/" class="button button-primary" target="_blank">
 								<?php esc_html_e( 'Learn More', 'restaurant-reservations' ); ?>
 							</a>
 						</div>
@@ -116,7 +116,7 @@ class rtbAddons {
 			<p>The following restaurant themes integrate beautifully with Restaurant Reservations, providing a clean, stylized booking form that matches your site's design.</p>
 			<div class="rtb-addons">
 				<div class="addon addon-themes">
-					<a href="https://themeofthecrop.com/themes/augustan<?php echo $url_params; ?>">
+					<a href="https://www.fivestarplugins.com/">
 						<img src="<?php echo RTB_PLUGIN_URL . '/assets/img/theme-augustan.jpg'; ?>">
 					</a>
 					<h3><?php esc_html_e( 'Augustan', 'restaurant-reservations' ); ?></h3>
@@ -125,17 +125,17 @@ class rtbAddons {
 							<?php esc_html_e( 'A traditionally elegant theme for high-class restaurants, with simple setup and powerful features.', 'restaurant-reservations' ); ?>
 						</div>
 						<div class="action">
-							<a href="https://themeofthecrop.com/themes/augustan<?php echo $url_params; ?>" class="button" target="_blank">
+							<a href="https://www.fivestarplugins.com/" class="button" target="_blank">
 								<?php esc_html_e( 'View Theme', 'restaurant-reservations' ); ?>
 							</a>
 							<span class="rtb-by">
-								by <a href="https://themeofthecrop.com/<?php echo $url_params; ?>">Theme of the Crop</a>
+								by <a href="https://www.fivestarplugins.com/<?php echo esc_url( $url_params ); ?>">Five Star Plugins</a>
 							</span>
 						</div>
 					</div>
 				</div>
 				<div class="addon addon-themes">
-					<a href="https://themeofthecrop.com/themes/luigi<?php echo $url_params; ?>">
+					<a href="https://www.fivestarplugins.com/">
 						<img src="<?php echo RTB_PLUGIN_URL . '/assets/img/theme-luigi.jpg'; ?>">
 					</a>
 					<h3><?php esc_html_e( 'Luigi', 'restaurant-reservations' ); ?></h3>
@@ -144,17 +144,17 @@ class rtbAddons {
 							<?php esc_html_e( 'A smart theme for upscale bistros and fine Italian restaurants. Get up and running quickly.', 'restaurant-reservations' ); ?>
 						</div>
 						<div class="action">
-							<a href="https://themeofthecrop.com/themes/luigi<?php echo $url_params; ?>" class="button" target="_blank">
+							<a href="https://www.fivestarplugins.com/" class="button" target="_blank">
 								<?php esc_html_e( 'View Theme', 'restaurant-reservations' ); ?>
 							</a>
 							<span class="rtb-by">
-								by <a href="https://themeofthecrop.com/<?php echo $url_params; ?>">Theme of the Crop</a>
+								by <a href="https://www.fivestarplugins.com/">Five Star Plugins</a>
 							</span>
 						</div>
 					</div>
 				</div>
 				<div class="addon addon-themes">
-					<a href="https://themeofthecrop.com/themes/the-spot<?php echo $url_params; ?>">
+					<a href="https://www.fivestarplugins.com/">
 						<img src="<?php echo RTB_PLUGIN_URL . '/assets/img/theme-the-spot.jpg'; ?>">
 					</a>
 					<h3><?php esc_html_e( 'The Spot', 'restaurant-reservations' ); ?></h3>
@@ -163,17 +163,17 @@ class rtbAddons {
 							<?php esc_html_e( 'A vibrant theme for bars, pubs and destination restaurants with an attention-grabbing homepage.', 'restaurant-reservations' ); ?>
 						</div>
 						<div class="action">
-							<a href="https://themeofthecrop.com/themes/the-spot<?php echo $url_params; ?>" class="button" target="_blank">
+							<a href="https://www.fivestarplugins.com/" class="button" target="_blank">
 								<?php esc_html_e( 'View Theme', 'restaurant-reservations' ); ?>
 							</a>
 							<span class="rtb-by">
-								by <a href="https://themeofthecrop.com/<?php echo $url_params; ?>">Theme of the Crop</a>
+								by <a href="https://www.fivestarplugins.com/">Five Star Plugins</a>
 							</span>
 						</div>
 					</div>
 				</div>
 				<div class="addon addon-themes">
-					<a href="https://themeofthecrop.com/themes/plate-up<?php echo $url_params; ?>">
+					<a href="https://www.fivestarplugins.com/">
 						<img src="<?php echo RTB_PLUGIN_URL . '/assets/img/theme-plate-up.jpg'; ?>">
 					</a>
 					<h3><?php esc_html_e( 'Plate Up', 'restaurant-reservations' ); ?></h3>
@@ -182,11 +182,11 @@ class rtbAddons {
 							<?php esc_html_e( 'A refined theme for sophisticated, modern restaurants to drive customers to your booking form.', 'restaurant-reservations' ); ?>
 						</div>
 						<div class="action">
-							<a href="https://themeofthecrop.com/themes/plate-up<?php echo $url_params; ?>" class="button" target="_blank">
+							<a href="https://www.fivestarplugins.com/" class="button" target="_blank">
 								<?php esc_html_e( 'View Theme', 'restaurant-reservations' ); ?>
 							</a>
 							<span class="rtb-by">
-								by <a href="https://themeofthecrop.com/<?php echo $url_params; ?>">Theme of the Crop</a>
+								by <a href="https://www.fivestarplugins.com/">Five Star Plugins</a>
 							</span>
 						</div>
 					</div>
@@ -332,7 +332,7 @@ class rtbAddons {
 	}
 
 	/**
-	 * Add a prompt for users to subscribe to the Theme of the Crop mailing list
+	 * Add a prompt for users to subscribe to the Five Star Plugins mailing list
 	 * below the addons list.
 	 *
 	 * @since 0.1
@@ -344,12 +344,12 @@ class rtbAddons {
 		<p>
 			<?php
 				echo sprintf(
-					esc_html_x( 'Find out when new addons are available by subscribing to the %smonthly newsletter%s, liking %sTheme of the Crop%s on Facebook, or following %sTheme of the Crop%s on Twitter.', 'restaurant-reservations' ),
-					'<a target="_blank" href="https://themeofthecrop.com/about/mailing-list/?utm_source=Plugin&utm_medium=Addon%20List&utm_campaign=Restaurant%20Reservations">',
+					esc_html_x( 'Find out when new addons are available by subscribing to the %smonthly newsletter%s, liking %sFive Star Plugins%s on Facebook, or following %sFive Star Plugins%s on Twitter.', 'restaurant-reservations' ),
+					'<a target="_blank" href="https://www.fivestarplugins.com/">',
 					'</a>',
-					'<a target="_blank" href="https://www.facebook.com/themeofthecrop/">',
+					'<a target="_blank" href="https://www.facebook.com/fivestarplugins/">',
 					'</a>',
-					'<a target="_blank" href="http://twitter.com/themeofthecrop">',
+					'<a target="_blank" href="http://twitter.com/fivestarplugins">',
 					'</a>'
 				);
 			?>

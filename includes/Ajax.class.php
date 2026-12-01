@@ -2,233 +2,705 @@
 if ( !defined( 'ABSPATH' ) ) exit;
 
 if ( !class_exists( 'rtbAJAX' ) ) {
-/**
- * Class to handle AJAX date interactions for Restaurant Reservations
- *
- * @since 2.0.0
- */
-class rtbAJAX {
-
 	/**
-	 * The year of the booking date we're getting timeslots for
+	 * Class to handle AJAX date interactions for Restaurant Reservations
+	 *
 	 * @since 2.0.0
 	 */
-	public $year;
+	class rtbAJAX {
 
-	/**
-	 * The month of the booking date we're getting timeslots for
-	 * @since 2.0.0
-	 */
-	public $month;
+		/**
+		 * The location we're getting timeslots for, if specified
+		 * @since 2.3.6
+		 */
+		public $location;
 
-	/**
-	 * The day of the booking date we're getting timeslots for
-	 * @since 2.0.0
-	 */
-	public $day;
+		/**
+		 * The year of the booking date we're getting timeslots for
+		 * @since 2.0.0
+		 */
+		public $year;
 
-	public function __construct() {
+		/**
+		 * The month of the booking date we're getting timeslots for
+		 * @since 2.0.0
+		 */
+		public $month;
 
-		add_action( 'wp_ajax_rtb_get_available_time_slots', array( $this, 'get_time_slots' ) );
-		add_action( 'wp_ajax_nopriv_rtb_get_available_time_slots', array( $this, 'get_time_slots' ) );
-	}
+		/**
+		 * The day of the booking date we're getting timeslots for
+		 * @since 2.0.0
+		 */
+		public $day;
 
-	/**
-	 * Load the plugin's default settings
-	 * @since 2.0.0
-	 */
-	public function get_time_slots() {
-		global $rtb_controller;
+		/**
+		 * The time of the booking we're getting timeslots for
+		 * @since 2.1.5
+		 */
+		public $time;
 
-		$max_reservations_setting = $rtb_controller->settings->get_setting( 'rtb-max-tables-count' );
-		$max_reservations = substr( $max_reservations_setting, 0, strpos( $max_reservations_setting, '_' ) );
+		/**
+		 * The party size we're looking to find valid tables for
+		 * @since 2.1.7
+		 */
+		public $party;
 
-		$this->year = sanitize_text_field( $_POST['year'] );
-		$this->month = sanitize_text_field( $_POST['month'] );
-		$this->day = sanitize_text_field( $_POST['day'] );
+		/**
+		 * The ID of the booking being accessed by the AJAX request
+		 * @since 2.6.22
+		 */
+		public $booking_id;
 
-		$dining_block_setting = $rtb_controller->settings->get_setting( 'rtb-dining-block-length' );
-		$dining_block = substr( $dining_block_setting, 0, strpos( $dining_block_setting, '_' ) );
-		$dining_block_seconds = ( $dining_block * 60 - 1 ); // Take 1 second off, to avoid bookings that start or end exactly at the beginning of a booking block
-	
-		// Get opening/closing times for this particular day
-		$hours = $this->get_opening_hours();
+		/**
+		 * The ID of the location being accessed by the AJAX request
+		 * @since 2.6.22
+		 */
+		public $location_id;
 
-		// If the restaurant is closed that day, return false
-		if ( ! $hours ) { echo $hours; die(); }
+		public function __construct() {
+			add_action( 'wp_ajax_rtb_get_notification_history', array( $this, 'get_notification_history' ) );
 
-		$args = array(
-			'post_count' => -1,
-			'date_range' => 'dates',
-			'start_date' => $this->year . '-' . $this->month . '-' . $this->day,
-			'end_date' => $this->year . '-' . $this->month . '-' . $this->day
-		);
-	
-		require_once( RTB_PLUGIN_DIR . '/includes/Query.class.php' );
-		$query = new rtbQuery( $args );
-		$query->prepare_args();
-			
-		// Get all current booking times in seconds from UNIX
-		$times = array();
-		foreach ( $query->get_bookings() as $booking ) {
-			$times[] = strtotime( $booking->date );
+			add_action( 'wp_ajax_rtb_get_available_time_slots', array( $this, 'get_time_slots' ) );
+			add_action( 'wp_ajax_nopriv_rtb_get_available_time_slots', array( $this, 'get_time_slots' ) );
+
+			add_action( 'wp_ajax_rtb_find_reservations', array( $this, 'get_reservations' ) );
+			add_action( 'wp_ajax_nopriv_rtb_find_reservations', array( $this, 'get_reservations' ) );
+
+			add_action( 'wp_ajax_rtb_cancel_reservations', array( $this, 'cancel_reservation' ), 10, 0 );
+			add_action( 'wp_ajax_nopriv_rtb_cancel_reservations', array( $this, 'cancel_reservation' ), 10, 0 );
+
+			add_action( 'wp_ajax_rtb_get_available_party_size', array( $this, 'get_available_party_size' ) );
+			add_action( 'wp_ajax_nopriv_rtb_get_available_party_size', array( $this, 'get_available_party_size' ) );
+
+			add_action( 'wp_ajax_rtb_get_available_tables', array( $this, 'get_available_tables' ) );
+			add_action( 'wp_ajax_nopriv_rtb_get_available_tables', array( $this, 'get_available_tables' ) );
+
+			add_action( 'wp_ajax_rtb_reset_notifications', array( $this, 'reset_notifications' ) );
 		}
-	
-		sort( $times );
 
-		// Go through all current booking times and figure out when we're at or above the max
-		$blocked = false;
-		$blocked_times = array();
-		$current_times = array();
-		if ($max_reservations != 'undefined' and $max_reservations != 0) {
-			foreach ( $times as $time ) {
-				$current_times[] = $time;
-			
-				while ( sizeOf( $current_times ) > 0 and  reset( $current_times ) < $time - $dining_block_seconds ) { array_shift( $current_times ); }
-	
-				if ( $blocked and sizeOf( $current_times ) < $max_reservations ) {
-					$blocked = false;
-					$blocked_times[] = $time + $dining_block_seconds;
-				}
-			
-				// Check if we're at or above the maximum number of reservations
-				if ( sizeOf( $current_times ) >= $max_reservations ) {
-					$blocked = true;
-					$blocked_times[] = $time - $dining_block_seconds;
-				} 
+		/**
+		 * Return the booking ID that may be excluded from availability during an edit.
+		 *
+		 * Public possession of a booking ID is not authorization. Core only permits
+		 * booking managers; extensions may return the requested ID from the filter
+		 * after validating their own customer-edit token.
+		 *
+		 * @return int
+		 * @since 2.8.0
+		 */
+		private function get_authorized_availability_booking_id() {
+			$requested_id = isset( $_POST['booking_id'] ) ? absint( $_POST['booking_id'] ) : 0;
+			if ( ! $requested_id || RTB_BOOKING_POST_TYPE !== get_post_type( $requested_id ) ) {
+				return 0;
 			}
+
+			if ( current_user_can( 'manage_bookings' ) ) {
+				return $requested_id;
+			}
+
+			$authorized_id = (int) apply_filters( 'rtb_authorized_availability_booking_id', 0, $requested_id );
+
+			return $requested_id === $authorized_id ? $requested_id : 0;
 		}
 
-		if ( $blocked ) { $blocked_times[] = end( $current_times ) + $dining_block_seconds; }
+		public function get_notification_history() {
+			nocache_headers();
+			if ( ! check_ajax_referer( 'rtb-admin', 'nonce', false ) ) { wp_send_json_error( array( 'message' => __( 'The request expired. Reload the page.', 'restaurant-reservations' ) ), 403 ); }
+			$id = isset( $_POST['booking_id'] ) && is_scalar( $_POST['booking_id'] ) ? absint( $_POST['booking_id'] ) : 0;
+			$cursor = isset( $_POST['cursor'] ) && is_string( $_POST['cursor'] ) ? wp_unslash( $_POST['cursor'] ) : '';
+			$result = rtbNotificationDiagnostics::page( $id, $cursor );
+			if ( is_wp_error( $result ) ) { wp_send_json_error( array( 'message' => $result->get_error_message() ), 'history_forbidden' === $result->get_error_code() ? 403 : 400 ); }
+			wp_send_json_success( $result );
+		}
 
-		$combined_times = array_merge( $blocked_times, $hours );
-		sort( $combined_times );
+		/**
+		 * Get reservations that are associated with the email address that was sent
+		 * @since 2.1.0
+		 */
+		public function get_reservations() {
+			global $wpdb, $rtb_controller;
 
-		//Go through all of times to determine when the restaurant is open and not blocked
-		$open = false;
-		$blocked = false;
-		$valid_times = array(); 
-		foreach ( $combined_times as $time ) {
-			if ( in_array( $time, $blocked_times ) ) {
-				if ( ! $blocked ) {
-					$blocked = true;
-					if ( $open ) { 
-						$valid_times[] = (object) array( 'from' => $this->format_pickadate_time( $open_time ), 'to' => $this->format_pickadate_time( $time ), 'inverted' => true );
+			if ( !check_ajax_referer( 'rtb-booking-form', 'nonce' ) ) {
+				rtbHelper::bad_nonce_ajax();
+			}
+
+			$email = is_string( $_POST['booking_email'] ?? null ) ? trim( wp_unslash( $_POST['booking_email'] ) ) : '';
+			$email = strlen( $email ) <= 254 && is_email( $email ) ? $email : '';
+			$code = isset($_POST['booking_code']) ? sanitize_text_field( $_POST['booking_code'] ) : '';
+
+			if ( ! $email ) {
+				wp_send_json_error(
+					array(
+						'error' => 'noemail',
+						'msg' => __( 'The email you entered is not valid.', 'restaurant-reservations' ),
+					)
+				);
+			}
+
+			if ( ! $code and empty( $rtb_controller->settings->get_setting( 'disable-cancellation-code-required' ) ) ) {
+				wp_send_json_error(
+					array(
+						'error' => 'nocode',
+						'msg' => __( 'The cancellation code you entered is not valid.', 'restaurant-reservations' ),
+					)
+				);
+			}
+
+			$booking_status_lbls = $rtb_controller->cpts->booking_statuses;
+
+			$bookings = array();
+			$booking_ids = $wpdb->get_results(
+				$wpdb->prepare("
+					SELECT `post_id` FROM `{$wpdb->postmeta}` WHERE `meta_key` = 'rtb' AND LOWER(`meta_value`) LIKE %s",
+					'%' . $wpdb->esc_like( serialize( strtolower( $email ) ) ) . '%'
+				)
+			);
+
+			foreach ( $booking_ids as $booking_id ) {
+				$booking = new rtbBooking();
+				// A candidate SQL match may also come from another field in the serialized metadata.
+				if ( $booking->load_post( $booking_id->post_id ) && is_string( $booking->email ) &&
+					0 === strcasecmp( $booking->email, $email ) ) {
+					$booking_date = (new DateTime($booking->date, wp_timezone()))->format('U');
+					if ( in_array($booking->post_status, ['pending', 'payment_pending', 'payment_failed', 'confirmed'] ) and time() < $booking_date ) {
+						if ( $booking->cancellation_code == $code or ! empty( $rtb_controller->settings->get_setting( 'disable-cancellation-code-required' ) ) ) {
+							$bookings[] = array(
+								'ID'         => $booking->ID,
+								'email'      => $booking->email,
+								'code'       => $booking->cancellation_code,
+								'datetime'   => $booking->format_date( $booking->date ),
+								'datetime_u' => $booking_date,
+								'party'      => $booking->party,
+								'status'     => $booking->post_status,
+								'status_lbl' => $booking_status_lbls[$booking->post_status]['label']
+							);
+						}
+					}
+				}
+			}
+
+			if ( ! empty( $bookings ) ) {
+				wp_send_json_success(
+					array(
+						'bookings' => $bookings
+					)
+				);
+			}
+			else {
+				wp_send_json_error(
+					array(
+						'error' => empty( $rtb_controller->settings->get_setting( 'disable-cancellation-code-required' ) ) ? 'invalidcode' : 'nobookings',
+						'msg' => empty( $rtb_controller->settings->get_setting( 'disable-cancellation-code-required' ) )
+							? __( 'The cancellation code you entered is not valid.', 'restaurant-reservations' )
+							: esc_html( $rtb_controller->settings->get_setting( 'label-modify-no-bookings-found' ) ),
+					)
+				);
+			}
+
+			die();
+		}
+
+		/**
+		 * Cancel a reservation based on its ID, with the email address used for confirmation
+		 * @since 2.1.0
+		 */
+		public function cancel_reservation( $ajax = true ) {
+			global $rtb_controller;
+
+			if ( $ajax && !check_ajax_referer( 'rtb-booking-form', 'nonce' ) ) {
+				rtbHelper::bad_nonce_ajax();
+			}
+
+			$cancelled_redirect = $rtb_controller->settings->get_setting( 'cancelled-redirect-page' );
+
+			$booking_id = isset($_REQUEST['booking_id']) ? absint( $_REQUEST['booking_id'] ) : '';
+			$booking_email = isset($_REQUEST['booking_email']) ? sanitize_email( $_REQUEST['booking_email'] ) : '';
+			$booking_code = isset($_REQUEST['booking_code']) ? sanitize_text_field( $_REQUEST['booking_code'] ) : '';
+
+			$success = false;
+			$error = array(
+				'error' => 'unknown',
+				'msg' => __( 'Unkown error. Please try again', 'restaurant-reservations' )
+			);
+
+			$booking = new rtbBooking();
+			if ( $booking->load_post( $booking_id ) ) {
+				
+				if ( $booking_email == $booking->email ) {
+					
+					if ( $booking_code != $booking->cancellation_code and empty( $rtb_controller->settings->get_setting( 'disable-cancellation-code-required' ) ) ) {
+						
+						$error = array(
+							'error' => 'invalidcode',
+							'msg' => __( 'The cancellation code you entered is not valid.', 'restaurant-reservations' ),
+						);
+					}
+					else {
+
+						$result = rtbBookingAdmission::mutate( $booking->ID, array( 'status' => 'cancelled' ) );
+						$success = ! is_wp_error( $result );
+						if ( ! $success ) { $error = array( 'error' => 'bookingchanged', 'msg' => $result->get_error_message() ); }
 					}
 				}
 				else {
-					$blocked = false;
-					if ( $open ) { $open_time = $time; }
+					$error = array(
+						'error' => 'invalidemail',
+						'msg' => __( 'No booking matches the information that was sent.', 'restaurant-reservations' ),
+					);
 				}
 			}
 			else {
-				if ( ! $open ) {
-					$open = true;
-					if ( ! $blocked ) { $open_time = $time; }
+				$error = array(
+					'error' => 'invalidid',
+					'msg' => __( 'No booking matches the information that was sent.', 'restaurant-reservations' ),
+				);
+			}
+
+			if ( $ajax ) { 
+				if ( $success ) {
+
+					$response = array( 'booking_id' => $booking_id );
+
+					if( '' != $cancelled_redirect ) {
+						$response['cancelled_redirect'] = $cancelled_redirect;
+					}
+
+					wp_send_json_success( $response );
 				}
 				else {
-					$open = false;
-					if ( ! $blocked ) { $valid_times[] = (object) array( 'from' => $this->format_pickadate_time( $open_time ), 'to' => $this->format_pickadate_time( $time ), 'inverted' => true ); }
+					wp_send_json_error( $error );
 				}
+			}
+			else {
+				$redirect_url = '';
+
+				if( '' != $cancelled_redirect && $success ) {
+					$redirect_url = $cancelled_redirect;
+				}
+				else {
+					$booking_page_id = $rtb_controller->settings->get_setting( 'booking-page' );
+					$booking_page_url = get_permalink( $booking_page_id );
+
+					$redirect_url = add_query_arg(
+						array(
+							'bookingCancelled' => $success ? 'success' : 'fail'
+						),
+						$booking_page_url
+					);
+				}
+
+				if( wp_redirect( $redirect_url ) ) {
+					exit;
+				}
+
+				header( "Location: {$redirect_url}", true, 302 );
+				exit;
 			}
 		}
 
-		echo json_encode( $valid_times );
+		/**
+		 * Get available timeslots when "Max Reservations" or "Max People" is enabled
+		 * @since 2.0.0
+		 */
+		public function get_time_slots() {
+			global $rtb_controller;
 
-		die();
-	}
+			if ( !check_ajax_referer( 'rtb-booking-form', 'nonce' ) ) {
+				rtbHelper::bad_nonce_ajax();
+			}
 
-	public function get_opening_hours() {
-		global $rtb_controller;
+			// proessing request for this date
+			$this->location = ! empty( $_POST['location'] ) ? get_term( intval( $_POST['location'] ) ) : false;
 
-		$schedule_closed = $rtb_controller->settings->get_setting( 'schedule-closed' );
+			$this->year = sanitize_text_field( $_POST['year'] );
+			$this->month = sanitize_text_field( $_POST['month'] );
+			$this->day = sanitize_text_field( $_POST['day'] );
+			$this->party = isset( $_POST['party'] ) ? absint( $_POST['party'] ) : 0;
+			$this->booking_id = $this->get_authorized_availability_booking_id();
 
-		$valid_times = array();
+			$interval = $rtb_controller->settings->get_setting( 'time-interval' ) * 60;
 
-		// Check if this date is an exception to the rules
-		if ( $schedule_closed !== 'undefined' ) {
+			// Helper functions
+			$finalize_response = function ( $open_close_pair_list = array() ) {
 
-			foreach ( $schedule_closed as $closing ) {
-				$time = strtotime( $closing['date'] );
+				$valid_times = array();
 
-				if ( date( 'Y', $time ) == $this->year &&
-						date( 'm', $time ) == $this->month &&
-						date( 'd', $time ) == $this->day
-						) {
+				if ( ! empty( $open_close_pair_list ) ) {
 
-					// Closed all day
-					if ( $closing['time'] == 'undefined' ) {
-						return false;
+					foreach ( $open_close_pair_list as $pair ) {
+
+						$valid_times[] = array(
+							'from'     => $this->format_pickadate_time( $pair['from'] ),
+							'to'       => $this->format_pickadate_time( $pair['to'] ),
+							'inverted' => true
+						);
+					}
+				}
+
+				echo json_encode( $valid_times );
+
+				die();
+			};
+
+			$consolidating_timeslots_to_timeframes = function( $slots ) use( $interval ) {
+				$timeframe = array();
+
+				$slots_count = count( $slots );
+				if( 0 < $slots_count ) {
+
+					$current_pair = array( 'from' => $slots[ 0 ] );
+
+					for ( $i = 1; $i < $slots_count; $i++) {
+						if( $slots[ $i ] - $slots[ $i - 1 ] !== $interval ) {
+							$current_pair[ 'to' ] = $slots[ $i - 1 ];
+							$timeframe[] = $current_pair;
+
+							$current_pair = array( 'from' => $slots[ $i ] );
+						}
 					}
 
-					if ( $closing['time']['start'] !== 'undefined' ) {
-						$open_time = strtotime( $closing['date'] . ' ' . $closing['time']['start'] );
-					} else {
-						$open_time = strtotime( $closing['date'] ); // Start of the day
+					$current_pair[ 'to' ] = $slots[ $i - 1 ];
+					$timeframe[] = $current_pair;
+				}
+
+				return $timeframe;
+			};
+
+			// Get opening/closing times for this particular day
+			$hours = $this->get_opening_hours();
+
+			$location_id = ! empty( $this->location ) ? $this->location->term_id : false;
+
+			$location_slug = ! empty( $this->location ) ? $this->location->slug : false;
+
+			// If the restaurant is closed that day
+			// If Enable Max Reservation not set
+			if ( empty( $hours ) ) {
+				$finalize_response( $hours );
+			}
+
+			$all_possible_slots = $this->get_all_possible_timeslots( $hours );
+			$party_blocked_slots = array();
+
+			if ( $this->party > 0 ) {
+				foreach ( $all_possible_slots as $slot ) {
+					$datetime = ( new DateTime( '@' . $slot ) )->setTimezone( wp_timezone() )->format( 'Y-m-d H:i:s' );
+					$timeslot = rtb_get_timeslot( $datetime, $location_id );
+					$minimum = (int) $rtb_controller->settings->get_setting( 'party-size-min', $location_slug, $timeslot );
+					$maximum = (int) $rtb_controller->settings->get_setting( 'party-size', $location_slug, $timeslot );
+
+					if ( ( $minimum > 0 && $this->party < $minimum ) || ( $maximum > 0 && $this->party > $maximum ) ) {
+						$party_blocked_slots[] = $slot;
 					}
+				}
+			}
 
-					if ( $closing['time']['end'] !== 'undefined' ) {
-						$close_time = strtotime( $closing['date'] . ' ' . $closing['time']['end'] );
-					} else {
-						$close_time = strtotime( $closing['date'] . ' 23:59:59' ); // End of the day
+			if ( ! $rtb_controller->settings->get_setting( 'rtb-enable-max-tables', $location_slug ) && ! $rtb_controller->settings->get_setting( 'require-table' ) ) {
+				$available_slots = array_values( array_diff( $all_possible_slots, $party_blocked_slots ) );
+				$finalize_response( $consolidating_timeslots_to_timeframes( $available_slots ) );
+			}
+
+			// Get all current bookings sorted by date
+			$args = array(
+				'posts_per_page' => -1,
+				'date_range'     => 'dates',
+				'start_date'     => $this->year . '-' . $this->month . '-' . $this->day,
+				'end_date'       => $this->year . '-' . $this->month . '-' . $this->day,
+				'post_status'    => ['pending', 'payment_pending', 'confirmed', 'arrived']
+			);
+			if ( $location_id ) {
+				$args['location'] = $location_id;
+			}
+			if ( $this->booking_id ) {
+				$args['post__not_in'] = array( $this->booking_id );
+			}
+
+			$query = new rtbQuery( $args, 'ajax-get-time-slots' );
+			$query->prepare_args();
+			$bookings = $query->get_bookings();
+
+			// This array holds bookings for all slots by expanding the booking by 
+			// dining block length to help finding the overlapped bookings for time-slots
+			$all_bookings_by_slots = [];
+			foreach ( $bookings as $key => $booking ) {
+				// Convert booking date to seconds from UNIX
+				$booking_time = ( new DateTime( $booking->date , wp_timezone() ) )->format( 'U' );
+				if( ! array_key_exists( $booking_time, $all_bookings_by_slots ) ) {
+					$all_bookings_by_slots[$booking_time] = [
+						'total_bookings' => 0,
+						'total_guest'    => 0,
+						'overlapped'     => false
+					];
+				}
+				$all_bookings_by_slots[$booking_time]['total_bookings']++;
+				$all_bookings_by_slots[$booking_time]['total_guest'] += intval( $booking->party );
+
+				$timeslot = rtb_get_timeslot( $booking_time, $location_id );
+
+				$dining_block_seconds = (int) $rtb_controller->settings->get_setting( 'rtb-dining-block-length', $location_slug, $timeslot ) * 60;
+
+				/**
+				 * Expanding bookings
+				 * Example: If I have someone booked at 1pm who will be in the restaurant for 120 minutes, 
+				 * that means they will be in the restaurant until 3pm. There is another booking at 2pm. 
+				 * That means, from 2pm to 3pm, there are already two separate reservations in the restaurant.
+				 */
+				$end = $booking_time + $dining_block_seconds;
+				$next = $booking_time + $interval;
+				while($next < $end) {
+					if( ! array_key_exists( $next, $all_bookings_by_slots ) ) {
+						$all_bookings_by_slots[$next] = [
+							'total_bookings' => 0,
+							'total_guest'    => 0,
+							'overlapped'     => false
+						];
 					}
+					$all_bookings_by_slots[$next]['overlapped'] = true;
+					$all_bookings_by_slots[$next]['total_bookings']++;
+					$all_bookings_by_slots[$next]['total_guest'] += intval( $booking->party );
+					$next += $interval;
+				}
+			}
 
-					$open_time = $this->get_earliest_time( $open_time );
+			$all_blocked_slots = $party_blocked_slots;
 
-					if ( $open_time < $close_time ) {
-						$valid_times[] = $open_time;
-						$valid_times[] = $close_time;
+			// Go through all bookings and figure out when we're at or above the 
+			// max reservation or max people and mark that slot as blocked
+			foreach ( $all_possible_slots as $slot ) {
+				$data = isset( $all_bookings_by_slots[ $slot ] )
+					? $all_bookings_by_slots[ $slot ]
+					: array(
+						'total_bookings' => 0,
+						'total_guest'    => 0,
+						'overlapped'     => false,
+					);
+
+				$datetime = ( new DateTime( '@' . $slot ) )->setTimezone( wp_timezone() )->format( 'Y-m-d H:i:s');
+
+				$timeslot = rtb_get_timeslot( $datetime, $location_id );
+
+				$min_party_size = (int) $rtb_controller->settings->get_setting( 'party-size-min', $location_slug, $timeslot );
+
+				$max_reservations = (int) $rtb_controller->settings->get_setting( 'rtb-max-tables-count', $location_slug, $timeslot );
+
+				$max_people = (int) $rtb_controller->settings->get_setting( 'rtb-max-people-count', $location_slug, $timeslot );
+
+				$requested_party = $this->party > 0 ? $this->party : $min_party_size;
+				if ( ! rtb_slot_has_capacity( $data, $requested_party, $max_reservations, $max_people ) ) {
+					$all_blocked_slots[] = $slot;
+				}
+			}
+
+			// Mark slots unavailable, due to dining block length
+			$additional_blocked_slots = [];
+			foreach ($all_blocked_slots as $slot) {
+
+				$datetime = ( new DateTime( '@' . $slot ) )->setTimezone( wp_timezone() )->format( 'Y-m-d H:i:s');
+
+				$timeslot = rtb_get_timeslot( $datetime, $location_id );
+
+				$dining_block_seconds = (int) $rtb_controller->settings->get_setting( 'rtb-dining-block-length', $location_slug, $timeslot ) * 60;
+
+				// blocking before this slot
+				$begin = $slot - $dining_block_seconds;
+				/**
+				 * interval 30 minutes, dinning_length 120 minutes, slot 10:00am
+				 * additional blockings before shall be 8:30am,9:00am and 9:30am
+				 * thus skipping 8:00am which is valid
+				 * 
+				 * @var unix timestamp
+				 */
+				$next = $begin + $interval;
+				while($next < $slot) {
+					$additional_blocked_slots[] = $next;
+					$next += $interval;
+				}
+
+				// block after this slot only when this slot is not overlapped
+				// Overlapped slots should block only backwards, but not afterward
+				if ( ! empty( $all_bookings_by_slots[ $slot ]['overlapped'] ) ) {
+					continue;
+				}
+
+				// blocking after this slot
+				$end = $slot + $dining_block_seconds;
+				/**
+				 * interval 30 minutes, dinning_length 120 minutes, slot 10:00am
+				 * additional blockings after shall be 10:30am,11:00am and 1130am
+				 * thus skipping 12:00pm which is valid
+				 * 
+				 * @var unix timestamp
+				 */
+				$next = $slot + $interval;
+				while($next < $end) {
+					$additional_blocked_slots[] = $next;
+					$next += $interval;
+				}
+			}
+
+			// If tables are required, block slots where there is no table available
+			if ( $rtb_controller->settings->get_setting( 'require-table' ) ) {
+				$first_table_slot = ! empty( $all_possible_slots ) ? reset( $all_possible_slots ) : false;
+				$table_availability_context = false !== $first_table_slot
+					? rtb_get_table_availability_context( ( new DateTime( '@' . $first_table_slot ) )->setTimezone( wp_timezone() )->format( 'Y-m-d H:i:s' ), $location_id, $this->booking_id )
+					: null;
+
+				foreach ( $all_possible_slots as $slot ) {
+
+					$datetime = ( new DateTime( '@' . $slot ) )->setTimezone( wp_timezone() )->format( 'Y-m-d H:i:s');
+
+					$valid_tables = $this->party > 0
+						? rtb_get_feasible_tables( $datetime, $location_id, $this->party, $table_availability_context, $this->booking_id )
+						: rtb_get_valid_tables( $datetime, $location_id, $table_availability_context, $this->booking_id );
+
+					if ( empty( $valid_tables ) ) { $all_blocked_slots[] = $slot; }
+				}
+			}
+
+			$all_blocked_slots = array_unique(
+				array_merge( $all_blocked_slots, $additional_blocked_slots ),
+				SORT_NUMERIC
+			);
+
+			sort( $all_blocked_slots, SORT_NUMERIC );
+
+			// remove blocked slots from available slots
+			$available_slots = array_diff( $all_possible_slots, $all_blocked_slots );
+			sort( $available_slots, SORT_NUMERIC );
+
+			// consolidating timeslots to timeframes
+			$timeframes = $consolidating_timeslots_to_timeframes( $available_slots );
+
+			$finalize_response( $timeframes );
+		}
+
+		public function get_opening_hours() {
+			global $rtb_controller;
+
+			$location_slug = ! empty( $this->location ) ? $this->location->slug : false;
+
+			$schedule_closed = $rtb_controller->settings->get_setting( 'schedule-closed', $location_slug );
+			$schedule_closed = is_array( $schedule_closed ) ? $schedule_closed : array();
+
+			$valid_times = array();
+
+			// Check if this date is an exception to the rules
+			if ( $schedule_closed !== 'undefined' ) {
+
+				$selected_date = ( new DateTime('now', wp_timezone() ) )
+					->setTime(0, 0, 2)
+					->setDate( $this->year, $this->month, $this->day );
+
+				foreach ( $schedule_closed as $ids => $closing ) {
+					if( array_key_exists( 'date_range', $closing ) ) {
+
+						$start = ! empty( $closing['date_range']['start'] )
+							? new DateTime( $closing['date_range']['start'], wp_timezone() )
+							: new DateTime( 'now', wp_timezone() );
+						$start->setTime(0, 0);
+
+						$end = !empty( $closing['date_range']['end'] )
+							? new DateTime( $closing['date_range']['end'], wp_timezone() )
+							: ( new DateTime( 'now', wp_timezone() ) )->add( new DateInterval( 'P10Y' ) );
+						$end->setTime(23, 59, 58);
+
+						if( $start < $selected_date && $selected_date < $end ) {
+							$exception = clone $selected_date;
+						}
+						else {
+							// Set anything to void this rule
+							$exception = clone $selected_date;
+							$exception->add( new DateInterval( 'P1Y' ) );
+						}
 					}
 					else {
-						return false;
+						$exception = ( new DateTime( $closing['date'], wp_timezone() ) )->setTime(0, 0, 2);
 					}
+
+					if ( $exception == $selected_date ) {
+
+						// Closed all day
+						if ( ! isset( $closing['time'] ) || $closing['time'] == 'undefined' ) {
+							return false;
+						}
+
+						if ( $closing['time']['start'] !== 'undefined' ) {
+							$open_time = ( new DateTime( $exception->format( 'Y-m-d' ) . ' ' . $closing['time']['start'], wp_timezone() ) )->format( 'U' );
+						}
+						else {
+
+							// Start of the day
+							$open_time = ( new DateTime( $exception->format( 'Y-m-d' ), wp_timezone() ) )->format('U');
+						}
+
+						if ( $closing['time']['end'] !== 'undefined' ) {
+							$close_time = ( new DateTime( $exception->format( 'Y-m-d' ) . ' ' . $closing['time']['end'], wp_timezone() ) )->format( 'U' );
+						}
+						else {
+
+							// End of the day
+							$close_time = ( new DateTime( $exception->format( 'Y-m-d' ) . ' 23:59:59', wp_timezone() ) )->format( 'U' );
+						}
+
+						$open_time = $this->get_earliest_time( $open_time );
+
+						if ( $open_time <= $close_time ) {
+							$valid_times[] = ['from' => $open_time, 'to' => $close_time];
+						}
+					}
+				}
+
+				// Exit early if this date is an exception
+				if ( isset( $open_time ) ) {
+					return $valid_times;
 				}
 			}
 
-			// Exit early if this date is an exception
-			if ( isset( $open_time ) ) {
-				return $valid_times;
-			}
-		}
+			$schedule_open = $rtb_controller->settings->get_setting( 'schedule-open', $location_slug );
+			$schedule_open = is_array( $schedule_open ) ? $schedule_open : array();
 
-		$schedule_open = $rtb_controller->settings->get_setting( 'schedule-open' );
+			// Get any rules which apply to this weekday
+			$day_of_week =  strtolower(
+				( new DateTime( $this->year . '-' . $this->month . '-' . $this->day . ' 1:00:00', wp_timezone() ) )->format( 'l' )
+			);
 
-		// Get any rules which apply to this weekday
-		if ( $schedule_open != 'undefined' ) {
-
-			$day_of_week =  strtolower( date( 'l', strtotime( $this->year . '-' . $this->month . '-' . $this->day . ' 1:00:00' ) ) );
+			$selected_date = ( new DateTime('now', wp_timezone() ) )
+					->setTime(0, 0, 2)
+					->setDate( $this->year, $this->month, $this->day );
 
 			foreach ( $schedule_open as $opening ) {
 
 				if ( $opening['weekdays'] !== 'undefined' ) {
+
 					foreach ( $opening['weekdays'] as $weekday => $value ) {
+
 						if ( $weekday == $day_of_week ) {
 
-							// Closed all day
-							if ( $opening->time == 'undefined' ) {
-								return false;
+							if ( isset( $opening['time'] ) && $opening['time']['start'] !== 'undefined' ) {
+
+								$open_time = ( new DateTime( $selected_date->format( 'Y-m-d' ) .' '. $opening['time']['start'], wp_timezone() ) )->format( 'U' );
+							}
+							else {
+
+								// Start of the day
+								$open_time = ( new DateTime( $selected_date->format( 'Y-m-d' ), wp_timezone() ) )->format('U');
 							}
 
-							if ( $opening['time']['start'] !== 'undefined' ) {
-								$open_time = strtotime( $this->year . '-' . $this->month . '-' . $this->day . ' ' . $opening['time']['start'] );
-							} else {
-								$open_time = strtotime( $this->year . '-' . $this->month . '-' . $this->day );
-							}
+							if ( isset( $opening['time'] ) && $opening['time']['end'] !== 'undefined' ) {
 
-							if ( $opening['time']['end'] !== 'undefined' ) {
-								$close_time = strtotime( $this->year . '-' . $this->month . '-' . $this->day . ' ' . $opening['time']['end'] );
-							} else {
-								$close_time = strtotime( $this->year . '-' . $this->month . '-' . $this->day . ' 23:59:59' ); // End of the day
+								$close_time = ( new DateTime( $selected_date->format( 'Y-m-d' ) .' '. $opening['time']['end'], wp_timezone() ) )->format( 'U' );
+							}
+							else {
+
+								// End of the day
+								$close_time = ( new DateTime( $selected_date->format( 'Y-m-d' ) . ' 23:59:59', wp_timezone() ) )->format( 'U' ); 
 							}
 
 							$open_time = $this->get_earliest_time( $open_time );
 
-							if ( $open_time < $close_time ) {
-								$valid_times[] = $open_time;
-								$valid_times[] = $close_time;
-							}
-							else {
-								return false;
+							if ( $open_time <= $close_time ) {
+
+								$valid_times[] = ['from' => $open_time, 'to' => $close_time];
 							}
 						}
 					}
@@ -236,38 +708,337 @@ class rtbAJAX {
 			}
 
 			// Pass any valid times located
-			if ( sizeOf( $valid_times ) >= 1 ) {
-				return $valid_times;
-			}
+			return $valid_times;
 		}
 
-		return false;
-	}
+		public function get_earliest_time( $open_time ) {
+			global $rtb_controller;
 
-	public function get_earliest_time( $open_time ) {
-		global $rtb_controller;
+			$interval = $rtb_controller->settings->get_setting( 'time-interval' ) * 60;
 
-		// Only make adjustments for current day selections
-		if ( date( 'y-m-d', strtotime( $this->year . '-' . $this->month . '-' . $this->day ) ) !== date( 'y-m-d' ) ) {
+			$selected_date = ( new DateTime('now', wp_timezone() ) )
+					->setTime(0, 0, 2)
+					->setDate( $this->year, $this->month, $this->day );
+
+			// adjust open time with respect to the current time of the day for upcoming timeslots
+			$current_time = ( new DateTime( 'now', wp_timezone() ) )->format( 'U' );
+
+			$late_bookings = ( is_admin() && current_user_can( 'manage_bookings' ) ) ? '' : $rtb_controller->settings->get_setting( 'late-bookings' );
+
+			if( $current_time > $open_time ) {
+				while( $current_time > $open_time ) {
+					$open_time += $interval;
+				}
+			}
+
+			// adjust the open time for the Late Bookings option
+			if ( is_numeric($late_bookings) && $late_bookings % 1 === 0 ) {
+				$time_calc = ( new DateTime( 'now', wp_timezone() ) )->format( 'U' ) + ( $late_bookings * 60 );
+				while ($time_calc > $open_time) {
+					$open_time = $open_time + $interval;
+				}
+			}
+
 			return $open_time;
 		}
 
-		$late_bookings = ( is_admin() && current_user_can( 'manage_bookings' ) ) ? '' : $rtb_controller->settings->get_setting( 'late-bookings' );
+		/**
+		 * Gets all of the pick-a-date timeslots for a given set of hours 
+		 * @since 2.6.11
+		 */
+		public function get_all_possible_timeslots( $pairs ) {
+			global $rtb_controller;
 
-		$open_time = time() > $open_time ? time() : $open_time;
+			if ( ! is_array( $pairs ) )  { return $pairs; }
 
-		if ( $late_bookings === 'number' && $late_bookings % 1 === 0 ) {
-			if ( time() + $late_bookings * 60 > $open_time ) {
-				$open_time = time() + $late_bookings;
+			$midnight = ( new DateTime( $this->year . '-' . $this->month . '-' . $this->day . ' 00:00:00', wp_timezone() ) )->format( 'U' );
+
+			$all_slots  = array();
+			$current_slot_time = $midnight;
+			$interval = $interval = $rtb_controller->settings->get_setting( 'time-interval' ) * 60;
+
+			while ( $current_slot_time < ( $midnight + DAY_IN_SECONDS - 1 ) ) {
+
+				$all_slots[$current_slot_time] = false;
+
+				$current_slot_time += $interval;
+			}
+
+			foreach ( $pairs as $pair ) {
+
+				foreach ( $all_slots as $slot_time => $available ) {
+
+					if ( $slot_time >= $pair['from'] and $slot_time <= $pair['to'] ) { $all_slots[ $slot_time ] = true; }
+				}
+			}
+
+			return array_keys( array_filter( $all_slots ) );
+		}
+		
+		/**
+		 * Get number of seats remaining avilable to be booked
+		 * @since 2.1.5
+		 */
+		public function get_available_party_size() {
+			global $rtb_controller;
+
+			if ( !check_ajax_referer( 'rtb-booking-form', 'nonce' ) ) {
+				rtbHelper::bad_nonce_ajax();
+			}
+
+			$this->location = ! empty( $_POST['location'] ) ? get_term( intval( $_POST['location'] ) ) : false;
+			$this->year = sanitize_text_field( $_POST['year'] );
+			$this->month = sanitize_text_field( $_POST['month'] );
+			$this->day = sanitize_text_field( $_POST['day'] );
+			$this->time = sanitize_text_field( $_POST['time'] );
+
+			$location_slug = ! empty( $this->location ) ? $this->location->slug : false;
+			$location_id = ! empty( $this->location ) ? $this->location->term_id : false;
+
+			$datetime = $this->year . '-' . $this->month . '-' . $this->day . ' ' . $this->time;
+			$timeslot = rtb_get_timeslot( $datetime, $location_id );
+
+			$min_party_size = (int) $rtb_controller->settings->get_setting( 'party-size-min', $location_slug, $timeslot );
+			$max_party_size = (int) $rtb_controller->settings->get_setting( 'party-size', $location_slug, $timeslot );
+
+			// Deals with when "Any Size" is selected as the "Party Size" setting 
+			$max_party_size = ! empty( $max_party_size ) ? $max_party_size : 100;
+
+			$max_people = (int) $rtb_controller->settings->get_setting( 'rtb-max-people-count', $location_slug, $timeslot );
+
+			$dining_block_seconds = (int) $rtb_controller->settings->get_setting( 'rtb-dining-block-length', $location_slug, $timeslot ) * 60 - 1;  // Take 1 second off, to avoid bookings that start or end exactly at the beginning of a booking block
+			
+			// Get opening/closing times for this particular day
+			$hours = $this->get_opening_hours();
+			
+			// If the restaurant is closed that day, return false
+			if ( empty( $hours ) ) { die(); }
+
+			// If no time is selected, return false
+			if ( ! $this->time ) { die(); }
+			
+			$args = array(
+				'posts_per_page' => -1,
+				'date_range' => 'dates',
+				'start_date' => $this->year . '-' . $this->month . '-' . $this->day,
+				'end_date' => $this->year . '-' . $this->month . '-' . $this->day
+			);
+
+			// Ignore cancelled bookings when restricting party size
+			$args['post_status'] = array_diff( array_keys( $rtb_controller->cpts->booking_statuses ), array( 'cancelled' ) );
+
+			// If there are multiple locations, a location is selected, and 
+			// max seats has been enabled for this specific location
+			if ( ! empty( $location_slug ) and $rtb_controller->settings->is_location_setting_enabled( 'rtb-max-people-count', $location_slug ) ) {
+
+				$tax_query = array(
+					array(
+						'taxonomy'	=> $rtb_controller->locations->location_taxonomy,
+						'field'		=> 'term_id',
+						'terms'		=> $this->location->term_id
+					)
+				);
+
+				$args['tax_query'] = $tax_query;
+			}
+			
+			$query = new rtbQuery( $args );
+			$query->prepare_args();
+				
+			// Get all current bookings sorted by date
+			$bookings = $query->get_bookings();
+
+			$tmzn = wp_timezone();
+
+			$selected_date_time = ( new DateTime( $this->year . '-' . $this->month . '-' . $this->day . ' ' . $this->time, $tmzn ) )->format( 'U' );
+			$selected_date_time_start = $selected_date_time - $dining_block_seconds;
+			$selected_date_time_end = $selected_date_time + $dining_block_seconds;
+			$party_sizes = [];
+
+			if ($max_people != 'undefined' and $max_people != 0) {
+
+				$max_time_size = 0;
+				$current_times = array();
+				$party_sizes = array();
+
+				// Go through all current booking and collect the total party size
+				foreach ( $bookings as $key => $booking ) {
+
+					// Convert booking date to seconds from UNIX
+					$booking_time = ( new DateTime( $booking->date, $tmzn ) )->format( 'U' );
+					
+					// Ignore bookings outside of our time range
+					if ($booking_time < $selected_date_time_start or $booking_time > $selected_date_time_end) { continue; }
+					
+					$current_times[] = $booking_time;
+					$party_sizes[] = (int) $booking->party;
+					
+					while ( sizeOf( $current_times ) > 0 and reset( $current_times ) < $booking_time - $dining_block_seconds ) { 
+						//save the time to know when the blocking potentially ends
+						$removed_time = reset( $current_times );
+
+						// remove the expired time and party size
+						array_shift( $current_times ); 
+						array_shift( $party_sizes ); 
+					}
+					
+					$max_time_size = max( $max_time_size, array_sum( $party_sizes ) );
+				}
+
+				$max_people = min( ( $max_people - $max_time_size ), $max_party_size );
+
+				$response = (object) array( 
+					'available_spots' => $max_people,
+					'min_party_size'  => $min_party_size,
+				);
+
+				echo json_encode($response);
+				
+				die();
+			} elseif ( $rtb_controller->settings->check_location_timeslot_party_rules() ) {
+
+				$response = (object) array( 
+					'available_spots' => $max_party_size,
+					'min_party_size'  => $min_party_size,
+				);
+
+				echo json_encode($response);
+				die();
+			}
+			else {
+				return false;
 			}
 		}
 
-		return $open_time;
-	}
+		/**
+		 * Resets the table-style notifications entry, so they can be re-imported
+		 * @since 2.6.5
+		 */
+		public function reset_notifications() {
+			if ( ! rtbPaidFeatures::can( 'advanced' ) || ! class_exists( 'fspphRTBNotifications', false ) ) { wp_send_json_error( array( 'error' => 'paid_runtime_unavailable' ), 403 ); }
+			fspphRTBNotifications::reset_notifications();
+		}
 
-	public function format_pickadate_time( $time ) {
-		return array( date( 'G', $time ), date( 'i', $time ) );
-	}
-}
+		/**
+		 * Get tables available to be booked at a specific time and party size
+		 * @since 2.1.7
+		 */
+		public function get_available_tables() {
+			global $rtb_controller;
 
+			if ( !check_ajax_referer( 'rtb-booking-form', 'nonce' ) ) {
+				rtbHelper::bad_nonce_ajax();
+			}
+
+			$this->booking_id 	= $this->get_authorized_availability_booking_id();
+			$this->location_id 	= isset( $_POST['location_id'] ) ? intval( $_POST['location_id'] ) : 0;
+			$this->year 		= isset( $_POST['year'] ) ? sanitize_text_field( $_POST['year'] ) : false;
+			$this->month 		= isset( $_POST['month'] ) ? sanitize_text_field( $_POST['month'] ) : false;
+			$this->day 			= isset( $_POST['day'] ) ? sanitize_text_field( $_POST['day'] ) : false;
+			$this->time 		= isset( $_POST['time'] ) ? sanitize_text_field( $_POST['time'] ) : false;
+			$this->party 		= isset( $_POST['party'] ) ? sanitize_text_field( $_POST['party'] ) : false;
+
+			if ( ! isset( $this->year ) or ! isset( $this->month ) or ! isset( $this->day ) or ! isset( $this->time ) ) { return false; }
+
+			$datetime = $this->year . '-' . $this->month . '-' . $this->day . ' ' . $this->time;
+
+			$availability_context = rtb_get_table_availability_context( $datetime, $this->location_id, $this->booking_id );
+			$valid_tables = $this->party > 0
+				? rtb_get_feasible_tables( $datetime, $this->location_id, $this->party, $availability_context, $this->booking_id )
+				: rtb_get_valid_tables( $datetime, $this->location_id, $availability_context, $this->booking_id );
+
+			if ( $this->booking_id ) {
+				
+				$current_booking = new rtbBooking();
+				$current_booking->load_post( $this->booking_id );
+
+			}
+
+			$return_tables = $this->format_tables( $valid_tables );
+			//update_option( "EWD_Debugging", 'tables: ' . print_r( $return_tables, true) );
+			$selected_table = ( isset( $current_booking ) and $current_booking->table ) ? implode(', ', $current_booking->table ) : -1;
+
+			$response = (object) array( 'available_tables' => $return_tables, 'selected_table' => $selected_table );
+
+			echo json_encode($response);
+
+			die();
+		} 
+
+		/**
+		 * Format the tables available to be booked as number(s)_string => human_value pairs
+		 * @since 2.1.7
+		 */
+		public function format_tables( $table_numbers ) {
+			global $rtb_controller;
+
+			$formatted_tables = array();
+
+			$location_slug = ! empty( $this->location_id ) ? get_term_field( 'slug', $this->location_id ) : false;
+			
+			$datetime = $this->year . '-' . $this->month . '-' . $this->day . ' ' . $this->time;
+			$timeslot = rtb_get_timeslot( $datetime, $this->location_id );
+
+			$deposits_enabled = ( $rtb_controller->settings->get_setting( 'require-deposit' ) and $rtb_controller->settings->get_setting( 'rtb-deposit-type' ) == 'table' );
+
+			$tables = json_decode( html_entity_decode( $rtb_controller->settings->get_setting( 'rtb-tables', $location_slug, $timeslot ) ) );
+			$tables = is_array( $tables ) ? $tables : array();
+
+			foreach ( $table_numbers as $table_number ) {
+
+				$table_parts = explode( ',', $table_number );
+
+				$table_values = array(
+					'numbers' 		=> '',
+					'min_people'	=> 0,
+					'max_people'	=> 0,
+					'deposit'		=> 0,
+				);
+
+				foreach ( $tables as $table ) {
+					if ( in_array($table->number, $table_parts) ) {
+						$table_values['numbers'] .= ( strlen( $table_values['numbers'] ) ? ', ' : '' ) . $table->number;
+						$table_values['min_people'] += $table->min_people;
+						$table_values['max_people'] += $table->max_people;
+						$table_values['deposit']	+= ( ! empty( $table->table_deposit ) ? $table->table_deposit : 0 );
+
+						if ( ! isset( $table_values['section_name'] ) ) { $table_values['section_name'] = $this->get_section_name( $table->section ); }
+					}
+				}
+
+				$table_values['deposit'] = $rtb_controller->settings->get_setting( 'rtb-currency-symbol-location' ) == 'before' ? $rtb_controller->settings->get_setting( 'rtb-stripe-currency-symbol' ) . $table_values['deposit'] : $table_values['deposit'] . $rtb_controller->settings->get_setting( 'rtb-stripe-currency-symbol' );
+
+				$formatted_tables[ $table_values['numbers'] ] = $table_values['numbers'] . ' - ' . 
+																$table_values['section_name'] . 
+																' (min. ' . $table_values['min_people'] . 
+																'/max. ' . $table_values['max_people'] . 
+																( $deposits_enabled ? ( ' ' . $table_values['deposit'] ) : '' ) . ')';
+
+				unset( $section_name );
+			}
+
+			return $formatted_tables;
+		}
+
+		public function get_section_name( $section_id ) {
+			global $rtb_controller;
+
+			$location_slug = ! empty( $this->location_id ) ? get_term_field( 'slug', $this->location_id ) : false;
+
+			$sections = json_decode( html_entity_decode( $rtb_controller->settings->get_setting( 'rtb-table-sections', $location_slug ) ) );
+			$sections = is_array( $sections ) ? $sections : array();
+
+			foreach ( $sections as $section ) {
+
+				if ( $section->section_id == $section_id ) { return $section->name; }
+			}
+
+			return false;
+		}
+
+		public function format_pickadate_time( $time ) {
+			$obj = ( new DateTime( 'now' , wp_timezone() ) )->setTimestamp( $time );
+			return array( $obj->format( 'G' ), $obj->format( 'i' ) );
+		}
+	}
 }

@@ -25,9 +25,13 @@ class rtbAdminBookings {
 
 		// Add the admin menu
 		add_action( 'admin_menu', array( $this, 'add_menu_page' ) );
+		add_action( 'admin_notices', array( $this, 'payment_reconciliation_notice' ) );
 
 		// Print the modals
 		add_action( 'admin_footer-toplevel_page_rtb-bookings', array( $this, 'print_modals' ) );
+
+		// Pass location data to the booking form script on the admin bookings page
+		add_action( 'admin_enqueue_scripts', array( $this, 'localize_booking_form_script' ) );
 
 		// Receive Ajax requests
 		add_action( 'wp_ajax_nopriv_rtb-admin-booking-modal' , array( $this , 'nopriv_ajax' ) );
@@ -45,6 +49,7 @@ class rtbAdminBookings {
 
 		add_action( 'wp_ajax_nopriv_rtb_set_reservation_arrived' , array( $this , 'nopriv_ajax' ) );
 		add_action( 'wp_ajax_rtb_set_reservation_arrived', array( $this, 'set_booking_arrived' ) );
+		add_action( 'wp_ajax_rtb-admin-service-update', array( $this, 'service_update_ajax' ) );
 
 		// Validate post status and notification fields
 		add_action( 'rtb_validate_booking_submission', array( $this, 'validate_admin_fields' ) );
@@ -55,6 +60,29 @@ class rtbAdminBookings {
 		// Add the columns configuration button to the table
 		add_action( 'rtb_bookings_table_actions', array( $this, 'print_columns_config_button' ), 9 );
 
+	}
+
+	/** Surface provider-success/local-save failures until a booking is reconciled. */
+	public function payment_reconciliation_notice() {
+		if ( ! current_user_can( 'manage_bookings' ) ) { return; }
+		global $wpdb;
+		$prefix = 'rtb-payment-reconciliation-';
+		$names = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( $prefix ) . '%' ) );
+		$ids = array_map( 'intval', array_map( function( $name ) use ( $prefix ) { return substr( $name, strlen( $prefix ) ); }, $names ) );
+		$ledger_prefix = 'rtb-payment-ledger-';
+		$ledger_names = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( $ledger_prefix ) . '%' ) );
+		foreach ( $ledger_names as $name ) { $ids[] = (int) substr( $name, strlen( $ledger_prefix ) ); }
+		$attempt_prefix = 'rtb-payment-attempt-';
+		$attempt_names = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( $attempt_prefix ) . '%' ) );
+		foreach ( $attempt_names as $name ) {
+			$id = (int) substr( $name, strlen( $attempt_prefix ) );
+			$attempt = rtbPaymentAttempt::get( $id );
+			if ( in_array( $attempt['state'] ?? '', array( 'reserved', 'created', 'finalizing', 'review', 'voided' ), true )
+				&& ( 'review' === $attempt['state'] || (int) ( $attempt['created_at'] ?? 0 ) + MINUTE_IN_SECONDS < time() ) ) { $ids[] = $id; }
+		}
+		$ids = array_unique( $ids );
+		if ( ! $ids ) { return; }
+		echo '<div class="notice notice-error"><p>' . esc_html__( 'Restaurant Reservations: these payment attempts need review. Payment may be incomplete, canceled, or received without a completed booking update. Verify the provider and reconciliation records before retrying or charging again. Booking IDs:', 'restaurant-reservations' ) . ' ' . esc_html( implode( ', ', $ids ) ) . '</p></div>';
 	}
 
 	/**
@@ -147,11 +175,12 @@ class rtbAdminBookings {
 		?>
 
 		<!-- Restaurant Reservations add/edit booking modal -->
-		<div id="rtb-booking-modal" class="rtb-admin-modal">
+		<div id="rtb-booking-modal" class="rtb-admin-modal" data-today="<?php echo esc_attr( current_time( 'Y/m/d' ) ); ?>" data-now="<?php echo esc_attr( current_time( 'h:i A' ) ); ?>">
 			<div class="rtb-booking-form rtb-container">
 				<form method="POST">
 					<input type="hidden" name="action" value="admin_booking_request">
 					<input type="hidden" name="ID" value="">
+					<input type="hidden" name="rtb-revision" value="">
 
 					<?php
 					/**
@@ -191,7 +220,7 @@ class rtbAdminBookings {
 					<input type="hidden" name="email" value="">
 
 					<fieldset>
-						<legend><?php _e( 'Send Email', 'retaurant-reservations' ); ?></legend>
+						<legend><?php _e( 'Send Email', 'restaurant-reservations' ); ?></legend>
 
 						<div class="to">
 							<label for="rtb-email-to"><?php _ex( 'To', 'Label next to the email address to which an email will be sent', 'restaurant-reservations' ); ?></label>
@@ -368,9 +397,11 @@ class rtbAdminBookings {
 		?>
 
 			<?php foreach( $fields as $fieldset => $contents ) : ?>
-			<fieldset class="<?php echo $fieldset; ?>">
+			<fieldset class="<?php echo esc_attr( $fieldset ); ?>">
 				<?php
 					foreach( $contents['fields'] as $slug => $field ) {
+
+						if ( empty( $field['callback'] ) ) { continue; }
 
 						$args = empty( $field['callback_args'] ) ? null : $field['callback_args'];
 
@@ -406,6 +437,11 @@ class rtbAdminBookings {
 
 		$fields['admin'] = array(
 			'fields'	=> array(
+				'walk-in' => array(
+					'title' => __( 'Walk-in (email and phone optional)', 'restaurant-reservations' ),
+					'request_input' => ! empty( $request->staff_walk_in ),
+					'callback' => array( $this, 'print_form_send_notifications_field' ),
+				),
 				'post-status'	=> array(
 					'title'			=> __( 'Booking Status', 'restaurant-reservations' ),
 					'request_input'	=> empty( $request->post_status ) ? '' : $request->post_status,
@@ -445,20 +481,20 @@ class rtbAdminBookings {
 		$description = empty( $args['description'] ) || empty( $args['description']['prompt'] ) || empty( $args['description']['text'] ) ? null : $args['description'];
 		?>
 
-		<div class="<?php echo $slug; ?>">
+		<div class="<?php echo esc_attr( $slug ); ?>">
 			<?php echo rtb_print_form_error( $slug ); ?>
 			<label>
 				<input type="checkbox" name="rtb-<?php echo esc_attr( $slug ); ?>" value="1"<?php checked( $value ); ?>>
-				<?php echo $title; ?>
+				<?php echo esc_html( $title ); ?>
 				<?php if ( !empty( $description ) ) : ?>
 				<a href="#" class="rtb-description-prompt">
-					<?php echo $description['prompt']; ?>
+					<?php echo esc_html( $description['prompt'] ); ?>
 				</a>
 				<?php endif; ?>
 			</label>
 			<?php if ( !empty( $description ) ) : ?>
 			<div class="rtb-description">
-				<?php echo $description['text']; ?>
+				<?php echo esc_html( $description['text'] ); ?>
 			</div>
 			<?php endif; ?>
 		</div>
@@ -498,7 +534,6 @@ class rtbAdminBookings {
 
 			$id = (int) $_GET['booking']['ID'];
 
-			require_once( RTB_PLUGIN_DIR . '/includes/Booking.class.php' );
 			$rtb_controller->request = new rtbBooking();
 			$result = $rtb_controller->request->load_post( $id );
 
@@ -520,6 +555,7 @@ class rtbAdminBookings {
 				wp_send_json_success(
 					array(
 						'booking'	=> $rtb_controller->request,
+						'revision' => rtbBookingAdmission::revision( $rtb_controller->request ),
 						'fields'	=> $this->print_booking_form_fields(),
 					)
 				);
@@ -555,8 +591,9 @@ class rtbAdminBookings {
 
 			}
 
-			require_once( RTB_PLUGIN_DIR . '/includes/Booking.class.php' );
 			$rtb_controller->request = new rtbBooking();
+
+			$rtb_controller->request->set_admin_request();
 
 			// Add an ID if we're updating the post
 			if ( !empty( $_POST['ID'] ) ) {
@@ -569,6 +606,10 @@ class rtbAdminBookings {
 							'fields'	=> $this->print_booking_form_fields(),
 						)
 					);
+				}
+				$revision = isset( $_POST['rtb-revision'] ) ? sanitize_text_field( wp_unslash( $_POST['rtb-revision'] ) ) : '';
+				if ( '' === $revision || ! hash_equals( rtbBookingAdmission::revision( $rtb_controller->request ), $revision ) ) {
+					wp_send_json_error( array( 'error' => 'booking_stale', 'msg' => __( 'This booking changed. Reload it and try again.', 'restaurant-reservations' ) ) );
 				}
 			}
 
@@ -613,7 +654,11 @@ class rtbAdminBookings {
 
 		$id = (int) $_POST['booking'];
 
-		$result = wp_trash_post( $id );
+		if ( get_post_type( $id ) != RTB_BOOKING_POST_TYPE ) { 
+			$this->nopriv_ajax(); 
+		}
+
+		$result = rtbBookingAdmission::delete( $id );
 
 		if ( $result === false ) {
 			wp_send_json_error(
@@ -651,57 +696,57 @@ class rtbAdminBookings {
 			$_POST[ $field['name'] ] = $field['value'];
 		}
 
-		$id = (int) $_POST['ID'];
-		$name = sanitize_text_field( $_POST['name'] );
-		$email = sanitize_text_field( $_POST['email'] );
+		$ids = ( isset( $_POST['ID'] ) and $_POST['ID'] != '' ) ? array_map( 'intval', explode( ',', $_POST['ID'] ) ) : array();
 		$subject = stripcslashes( sanitize_text_field( $_POST['rtb-email-subject'] ) );
 		$message = stripcslashes( wp_kses_post( $_POST['rtb-email-message'] ) );
 
 		if ( empty( $message ) ) {
 			wp_send_json_error(
 				array(
-					'error'		=> 'email_missing_message',
-					'msg'		=> __( 'Please enter a message before sending the email.', 'restaurant-reservations' ),
+					'error' => 'email_missing_message',
+					'msg' 	=> __( 'Please enter a message before sending the email.', 'restaurant-reservations' ),
 				)
 			);
 		}
 
-		if ( empty( $id ) || empty( $name ) || empty( $email ) ) {
+		if ( empty( $ids ) ) {
 			wp_send_json_error(
 				array(
-					'error'		=> 'email_missing_data',
-					'msg'		=> __( 'The email could not be sent because some critical information was missing.', 'restaurant-reservations' ),
+					'error' => 'email_missing_data',
+					'msg' 	=> __( 'The email could not be sent because some critical information was missing.', 'restaurant-reservations' ),
 				)
 			);
 		}
+		
+		foreach ( $ids as $id ) { 
 
-		require_once( RTB_PLUGIN_DIR . '/includes/Booking.class.php' );
-		$booking = new rtbBooking();
+			$booking = new rtbBooking();
+			if ( ! $booking->load_post( $id ) ) {
+				wp_send_json_error( array( 'error' => 'booking_missing', 'msg' => __( 'The booking could not be loaded; no further emails were sent.', 'restaurant-reservations' ) ) );
+			}
 
-		if ( !$booking->load_post( $id ) ) {
-			wp_send_json_error(
-				array(
-					'error'		=> 'email_missing_booking',
-					'msg'		=> __( 'There was an error loading the booking and the email was not sent.', 'restaurant-reservations' ),
-				)
-			);
+			$email = new rtbNotificationEmail( 'admin_email_notice', 'user' );
+			$email->subject = empty( $subject ) ? $rtb_controller->settings->get_setting( 'subject-admin-notice' ) : $subject;
+			$email->message = $message;
+			$email->set_booking( $booking );
+			$rtb_controller->notifications->dispatch_notification( $email );
+
+			if ( ! $this->save_dispatched_email_log( $booking, $email->subject, $email->message ) ) {
+				wp_send_json_error( array( 'error' => 'booking_log_not_saved', 'msg' => sprintf( __( 'The email was sent, but its activity log could not be saved for booking %d. Do not resend automatically; review the booking.', 'restaurant-reservations' ), (int) $id ) ) );
+			}
 		}
-
-		$email = new rtbNotificationEmail( 'admin_email_notice', 'user' );
-		$email->subject = empty( $subject ) ? $rtb_controller->settings->get_setting( 'subject-admin-notice' ) : $subject;
-		$email->message = $message;
-		$email->set_booking( $booking );
-		if ( $email->prepare_notification() ) {
-			do_action( 'rtb_send_notification_before', $email );
-			$email->send_notification();
-			do_action( 'rtb_send_notification_after', $email );
-		}
-
-		// Store email in postmeta for log
-		$booking->add_log( 'email', $email->subject, $email->message );
-		$booking->insert_post_data();
 
 		wp_send_json_success();
+	}
+
+	/** Email has already been dispatched; verify its audit log without sending again. */
+	public function save_dispatched_email_log( $booking, $subject, $message ) {
+		$booking->add_log( 'email', $subject, $message );
+		$expected_logs = $booking->logs;
+		if ( ! $booking->insert_post_data() ) { return false; }
+		$persisted_meta = get_post_meta( (int) $booking->ID, 'rtb', true );
+		return is_array( $persisted_meta ) && isset( $persisted_meta['logs'] )
+			&& $persisted_meta['logs'] === wp_unslash( $expected_logs );
 	}
 
 	/**
@@ -750,7 +795,7 @@ class rtbAdminBookings {
 
 		// Ban an email address
 		if ( isset( $_POST['email'] ) && !empty( $_POST['email'] ) ) {
-			$email = trim( sanitize_text_field( $_POST['email'] ) );
+			$email = trim( sanitize_email( $_POST['email'] ) );
 			$banned_emails = preg_split( '/\r\n|\r|\n/', (string) $rtb_controller->settings->get_setting( 'ban-emails' ) );
 
 			if ( !in_array( $email, $banned_emails ) ) {
@@ -813,8 +858,7 @@ class rtbAdminBookings {
 			$deleted = 0;
 			foreach( $bookings as $booking ) {
 				if ( isset( $booking->email ) && $booking->email === $email) {
-					wp_delete_post( $booking->ID, true );
-					$deleted++;
+					if ( rtbBookingAdmission::delete( $booking->ID, true ) ) { $deleted++; }
 				}
 			}
 
@@ -849,24 +893,53 @@ class rtbAdminBookings {
 	 * @since 2.0.0
 	 */
 	public function set_booking_arrived() {
-		$booking_id = isset($_POST['booking_id']) ? $_POST['booking_id'] : 0;
 
-		$booking_id = wp_update_post(array(
-			'ID' => $booking_id,
-			'post_status' => 'arrived'
-		) );
+		// Authenticate request
+		if ( !check_ajax_referer( 'rtb-booking-form', 'nonce' ) || !current_user_can( 'manage_bookings' ) ) {
+			$this->nopriv_ajax();
+		}
 
-		if ( $booking_id ) {
+		$booking_id = isset($_POST['booking']) ? intval( $_POST['booking']['ID'] ) : 0;
+
+		$result = rtbBookingAdmission::mutate( $booking_id, array( 'status' => 'arrived' ), '', get_current_user_id() );
+
+		if ( ! is_wp_error( $result ) ) {
 			wp_send_json_success();
 		}
 		else {
 			wp_send_json_error(
 				array(
-					'error' => 'loggedout',
-					'msg' => sprintf( __( 'You have been logged out. Please %slogin again%s.', 'restaurant-reservations' ), '<a href="' . wp_login_url( ) . '">', '</a>' ),
+					'error' => $result->get_error_code(),
+					'msg' => $result->get_error_message(),
 				)
 			);
 		}
+	}
+
+	/** Fast service-time status/table controls on the existing booking list. */
+	public function service_update_ajax() {
+		if ( ! check_ajax_referer( 'rtb-admin', 'nonce', false ) || ! current_user_can( 'manage_bookings' ) ) {
+			wp_send_json_error( array( 'error' => 'forbidden', 'msg' => __( 'You cannot change this booking.', 'restaurant-reservations' ) ), 403 );
+		}
+		$id = isset( $_POST['booking_id'] ) ? absint( $_POST['booking_id'] ) : 0;
+		$revision = isset( $_POST['revision'] ) ? sanitize_text_field( wp_unslash( $_POST['revision'] ) ) : '';
+		if ( ! $id || '' === $revision || get_post_type( $id ) !== RTB_BOOKING_POST_TYPE ) {
+			wp_send_json_error( array( 'error' => 'invalid_booking', 'msg' => __( 'Reload this booking and try again.', 'restaurant-reservations' ) ), 400 );
+		}
+		$changes = array();
+		if ( isset( $_POST['status'] ) ) { $changes['status'] = sanitize_key( wp_unslash( $_POST['status'] ) ); }
+		if ( ! empty( $_POST['table_present'] ) ) {
+			$raw = isset( $_POST['table'] ) ? wp_unslash( $_POST['table'] ) : array();
+			$changes['table'] = is_array( $raw ) ? array_map( 'sanitize_text_field', $raw ) : array();
+		}
+		if ( ! $changes ) { wp_send_json_error( array( 'error' => 'empty_change', 'msg' => __( 'Choose a status or table.', 'restaurant-reservations' ) ), 400 ); }
+		global $rtb_controller;
+		$override = ! empty( $_POST['override'] ) && ! empty( $rtb_controller->settings->get_setting( 'rtb-admin-ignore-maximums' ) );
+		$result = rtbBookingAdmission::mutate( $id, $changes, $revision, get_current_user_id(), $override, isset( $changes['status'] ) );
+		if ( is_wp_error( $result ) ) {
+			wp_send_json_error( array( 'error' => $result->get_error_code(), 'msg' => $result->get_error_message() ), 409 );
+		}
+		wp_send_json_success( $result );
 	}
 
 	/**
@@ -923,6 +996,23 @@ class rtbAdminBookings {
 		// from $rtb_notifications to the empty array.
 		global $rtb_controller;
 		$rtb_controller->notifications->notifications = apply_filters( 'rtb_admin_disabled_notifications_exemption', array(), $rtb_controller->notifications->notifications );
+		$rtb_controller->notifications->notifications_disabled = true;
+	}
+
+	/**
+	 * Pass location data to the rtb-booking-form script on the admin bookings page.
+	 *
+	 * @since 2.7.19
+	 */
+	public function localize_booking_form_script( $hook ) {
+
+		if ( $hook !== 'toplevel_page_rtb-bookings' ) { return; }
+
+		global $rtb_controller;
+
+		if ( empty( $rtb_controller->locations ) || empty( $rtb_controller->locations->post_type ) ) { return; }
+
+		apply_filters( 'rtb_booking_form_init', array() );
 	}
 }
 } // endif;

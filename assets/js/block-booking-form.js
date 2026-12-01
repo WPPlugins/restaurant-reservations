@@ -1,13 +1,14 @@
 const { __ } = wp.i18n;
 const { registerBlockType } = wp.blocks;
-const { SelectControl, PanelBody, ServerSideRender, Disabled } = wp.components;
+const { SelectControl, PanelBody, Disabled } = wp.components;
+const { ServerSideRender } = wp.serverSideRender;
 const { InspectorControls } = wp.editor;
 const { locationsEnabled, locations } = rtb_blocks;
 
 registerBlockType( 'restaurant-reservations/booking-form', {
 	title: __( 'Booking Form', 'restaurant-reservations' ),
 	icon: 'calendar',
-	category: 'widgets',
+	category: 'rtb-blocks',
 	attributes: {
 		location: {
 			type: 'number',

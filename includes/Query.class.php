@@ -72,12 +72,17 @@ class rtbQuery {
 			'post_type'			=> RTB_BOOKING_POST_TYPE,
 			'posts_per_page'	=> 10,
 			'date_range'		=> 'upcoming',
-			'post_status'		=> array_keys( $rtb_controller->cpts->booking_statuses ),
+			'post_status'		=> $rtb_controller->cpts->get_query_statuses(),
 			'order'				=> 'ASC',
 			'paged'				=> 1,
 		);
 
 		$this->args = wp_parse_args( $args, $defaults );
+
+		if ( isset( $this->args['filter_name'] ) ) {
+			// Removed after we process our query
+			add_filter( 'posts_where', [$this, 'title_filter'], 10, 2 );
+		}
 
 		$this->context = $context;
 
@@ -103,11 +108,11 @@ class rtbQuery {
 				$date_query = array( 'inclusive' => true );
 
 				if ( !empty( $args['start_date'] ) ) {
-					$date_query['after'] = sanitize_text_field( $args['start_date'] );
+					$date_query['after'] = sanitize_text_field( $args['start_date'] ) . ( ( isset( $args['start_time'] ) and $args['start_time'] ) ? $args['start_time'] : '' );
 				}
 
 				if ( !empty( $args['end_date'] ) ) {
-					$date_query['before'] = sanitize_text_field( $args['end_date'] ) . ' 23:59'; // end of day
+					$date_query['before'] = sanitize_text_field( $args['end_date'] ) . ( ( isset( $args['end_time'] ) and $args['end_time'] ) ? $args['end_time'] : ' 23:59' );
 				}
 
 				if ( count( $date_query ) ) {
@@ -122,6 +127,12 @@ class rtbQuery {
 				$args['date_query'] = array(
 					array(
 						'after' => '-1 hour', // show bookings that have just passed
+					)
+				);
+			} elseif ( $args['date_range'] === 'past' ) {
+				$args['date_query'] = array(
+					array(
+						'before' => 'now',
 					)
 				);
 			}
@@ -158,11 +169,11 @@ class rtbQuery {
 		$args = array();
 
 		if ( !empty( $_REQUEST['paged'] ) ) {
-			$args['paged'] = (int) $_REQUEST['paged'];
+			$args['paged'] = absint( $_REQUEST['paged'] );
 		}
 
 		if ( !empty( $_REQUEST['posts_per_page'] ) ) {
-			$args['posts_per_page'] = (int) $_REQUEST['posts_per_page'];
+			$args['posts_per_page'] = absint( $_REQUEST['posts_per_page'] );
 		}
 
 		if ( !empty( $_REQUEST['status'] ) ) {
@@ -178,10 +189,16 @@ class rtbQuery {
 
 		if ( !empty( $_REQUEST['orderby'] ) ) {
 			$args['orderby'] = sanitize_key( $_REQUEST['orderby'] );
+			if ( $args['orderby'] === 'id' ) {
+				$args['orderby'] = 'ID';
+			}
+			if ( $args['orderby'] === 'status' ) {
+				add_filter( 'posts_orderby', array( $this, 'orderby_status' ) );
+			}
 		}
 
 		if ( !empty( $_REQUEST['order'] ) && $_REQUEST['order'] === 'desc' ) {
-			$args['order'] = $_REQUEST['orderby'];
+			$args['order'] = sanitize_text_field( $_REQUEST['order'] );
 		}
 
 		if ( !empty( $_REQUEST['date_range'] ) ) {
@@ -200,6 +217,11 @@ class rtbQuery {
 			$args['location'] = absint( $_REQUEST['location'] );
 		}
 
+		// Hack to get around an issue where location can be a post_type
+		if ( !empty( $_REQUEST['booking_location'] ) ) {
+			$args['location'] = absint( $_REQUEST['booking_location'] );
+		}
+
 		$this->args = array_merge( $this->args, $args );
 	}
 
@@ -216,8 +238,10 @@ class rtbQuery {
 
 		$query = new WP_Query( $args );
 
+		// Running this only for our query
+		remove_filter( 'posts_where', [$this, 'title_filter'], 10 );
+
 		if ( $query->have_posts() ) {
-			require_once( RTB_PLUGIN_DIR . '/includes/Booking.class.php' );
 
 			while( $query->have_posts() ) {
 				$query->the_post();
@@ -228,12 +252,29 @@ class rtbQuery {
 				}
 			}
 		}
-
+		
 		$this->bookings = $bookings;
 
 		wp_reset_query();
 
 		return $this->bookings;
+	}
+
+	public function orderby_status() {
+
+		return 'post_status ' . ( ( isset( $_REQUEST['order'] ) and $_REQUEST['order'] == 'desc' ) ? 'DESC' : 'ASC' );
+	}
+
+	public function title_filter( $where, $wp_query )
+	{
+		global $wpdb;
+
+		if ( $name = $wp_query->get( 'filter_name' ) )
+		{
+			$where .= ' AND ' . $wpdb->posts . '.post_title LIKE \'%' . esc_sql( $wpdb->esc_like( $name ) ) . '%\'';
+		}
+
+		return $where;
 	}
 
 }

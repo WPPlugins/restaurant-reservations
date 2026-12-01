@@ -19,7 +19,7 @@
  * @package Simple Admin Pages
  */
 
-class sapAdminPageSettingRadio_2_2_0 extends sapAdminPageSetting_2_2_0 {
+class sapAdminPageSettingRadio_2_7_4_rtb extends sapAdminPageSetting_2_7_4_rtb {
 
 	public $sanitize_callback = 'sanitize_text_field';
 
@@ -28,20 +28,21 @@ class sapAdminPageSettingRadio_2_2_0 extends sapAdminPageSetting_2_2_0 {
 	 * @since 2.0
 	 */
 	public function display_setting() {
-	
+
 		$input_name = $this->get_input_name();
+		
+		if ( empty( $this->value ) ) { $this->value = $this->get_default_setting(); }
 
 		?>
-		<fieldset>
+		<fieldset <?php echo ( isset( $this->columns ) ? 'class="sap-setting-columns-' . esc_attr( $this->columns ) . '"' : '' ); ?> <?php $this->print_conditional_data(); ?> <?php $this->print_setting_type_data(); ?>>
 			<?php foreach ( $this->options as $id => $title  ) : ?>
-				<label title="<?php echo $title; ?>" class="rtb-admin-input-container">
-					<input type="radio" name="<?php echo $input_name; ?>" id="<?php echo $input_name . "-" . $id; ?>" value="<?php echo $id; ?>" <?php echo ( $id == $this->value ?  'checked="checked"' : '' ) ?> <?php echo ( $this->disabled ? 'disabled' : ''); ?> />
-					<span class='rtb-admin-radio-button'></span> <span><?php echo $title; ?></span>
+				<label title="<?php echo ( strpos( $title, '<' ) === false ? esc_attr( $title ) : ''); ?>" class="sap-admin-input-container">
+					<input type="radio" name="<?php echo esc_attr( $input_name ); ?>" id="<?php echo esc_attr( $input_name . "-" . $id ); ?>" value="<?php echo esc_attr( $id ); ?>" <?php echo ( $id == $this->value ?  'checked="checked"' : '' ) ?> <?php echo ( $this->disabled ? 'disabled' : ''); ?> />
+					<span class='sap-admin-radio-button'></span> <span><?php echo wp_kses_post( $title ); ?></span>
 				</label>
-				<br />
 			<?php endforeach; ?>
-			
-			<?php $this->display_disabled(); ?>		
+
+			<?php $this->display_disabled(); ?>
 		</fieldset>
 		<?php
 

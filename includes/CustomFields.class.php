@@ -56,8 +56,8 @@ class rtbCustomFields {
 	public function enqueue_scripts() {
 		$currentScreen = get_current_screen();
 		if ( $currentScreen->id == 'bookings_page_cffrtb-editor' ) {
-			wp_enqueue_style( 'rtb-admin', RTB_PLUGIN_URL . '/assets/css/admin.css', array(), '2.0.0' );
-			wp_enqueue_script( 'rtb-admin-js', RTB_PLUGIN_URL . '/assets/js/admin.js', array( 'jquery' ), '2.0.0', true );
+			wp_enqueue_style( 'rtb-admin-css', RTB_PLUGIN_URL . '/assets/css/admin.css', array(), RTB_VERSION );
+			wp_enqueue_script( 'rtb-admin-js', RTB_PLUGIN_URL . '/assets/js/admin.js', array( 'jquery' ), RTB_VERSION, true );
 		}
 	}
 
@@ -67,6 +67,7 @@ class rtbCustomFields {
 	 * @since 0.1
 	 */
 	public function validate_custom_fields_input( $booking ) {
+		if ( ! rtbPaidFeatures::can( 'custom_fields' ) ) { return; }
 
 		$fields = rtb_get_custom_fields();
 
@@ -179,6 +180,7 @@ class rtbCustomFields {
 	 */
 	public function never_require_phone( $value ) {
 		global $rtb_controller;
+		if ( ! rtbPaidFeatures::can( 'custom_fields' ) ) { return $value; }
 
 		$modified = get_option( $rtb_controller->custom_fields->modified_option_key );
 

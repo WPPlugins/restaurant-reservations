@@ -208,11 +208,18 @@ class rtbAdminPageSettingLicenseKey {
 		?>
 
 		<div class="rtb-license-setting" data-id="<?php echo esc_attr( $this->id ); ?>">
-			<input name="<?php echo $this->get_input_name(); ?>[api_key]" type="text" id="<?php echo $this->get_input_name(); ?>[api_key]" value="<?php echo $this->value['api_key']; ?>"<?php echo !empty( $this->placeholder ) ? ' placeholder="' . esc_attr( $this->placeholder ) . '"' : ''; ?> class="regular-text">
+			
+			<input 
+				name="<?php echo esc_attr( $this->get_input_name().'[api_key]' ); ?>" 
+				type="text" 
+				id="<?php echo esc_attr( $this->get_input_name().'[api_key]' ); ?>" 
+				value="<?php echo esc_attr( $this->value['api_key'] ); ?>"
+				<?php echo !empty( $this->placeholder ) ? ' placeholder="' . esc_attr( $this->placeholder ) . '"' : ''; ?> 
+				class="regular-text">
 
 			<?php if ( !empty( $this->value['api_key'] ) ) : ?>
 			<span class="status <?php echo $is_active ? 'valid' : 'inactive'; ?>">
-				<?php echo $status_string; ?>
+				<?php echo esc_html( $status_string ); ?>
 			</span>
 
 				<a href="<?php echo esc_url( $url ); ?>" class="button">

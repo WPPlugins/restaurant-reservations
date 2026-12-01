@@ -249,49 +249,8 @@ class cffrtbField {
 	 * @since 0.1
 	 */
 	public function prepare_options_input() {
-
-		// Load existing options
-		$options = array();
-		if ( !empty( $this->ID ) ) {
-			$meta = get_post_meta( $this->ID, 'cffrtb', true );
-			if ( isset( $meta['options'] ) ) {
-				$options = $meta['options'];
-			}
-		}
-
-		// Disable options that are no longer available
-		foreach( $options as $i => $option ) {
-
-			// Store key for fields that were generated before the change in
-			// version 1.1, when the key represented the field id
-			if ( !isset( $option['id'] ) ) {
-				$option['id'] = $i;
-			}
-
-			$exists = false;
-			foreach( $this->options as $new_option ) {
-				if ( $new_option['id'] == $option['id'] ) {
-					$exists = true;
-					break;
-				}
-			}
-
-			if ( !$exists ) {
-				$options[$i]['disabled'] = true;
-			}
-		}
-
-		// Generate new options array with properly assigned IDs for new options
-		$i = count( $options );
-		foreach( $this->options as $key => $option ) {
-			if ( substr( $option['id'], 0, 3 ) == 'new' ) {
-				$option['id'] = $i;
-				$i++;
-			}
-			$options[$key] = $option;
-		}
-
-		return $options;
+		if ( ! rtbPaidFeatures::can( 'custom_fields' ) || ! class_exists( 'fspphRTBFieldWriter', false ) ) { return array( false, array( 'error' => 'paid_runtime_unavailable' ) ); }
+		return fspphRTBFieldWriter::prepare_options_input( $this );
 	}
 
 	/**
@@ -309,12 +268,19 @@ class cffrtbField {
 	 * @since 0.1
 	 */
 	public function is_valid_option( $value ) {
+		return false !== $this->get_option_by_id( $value, true );
+	}
 
-		if ( !is_array( $this->options ) ) {
-			return false;
+	public function get_option_by_id( $id, $active_only = false ) {
+		foreach ( (array) $this->options as $key => $option ) {
+			$option_id = isset( $option['id'] ) ? $option['id'] : $key;
+			if ( (string) $option_id !== (string) $id ) { continue; }
+			if ( $active_only && ! empty( $option['disabled'] ) ) { return false; }
+
+			return $option;
 		}
 
-		return array_key_exists( $value, $this->options );
+		return false;
 	}
 
 	/**
@@ -323,117 +289,8 @@ class cffrtbField {
 	 * @since 0.1
 	 */
 	public function save_label() {
-		global $rtb_controller;
-
-		// A default field shouldn't be saved as a custom field post
-		// type. Instead we need to overwrite the label for the slug.
-		if ( !$this->has_id() ) {
-
-			if ( empty( $this->slug ) ) {
-				return array(
-					false,
-					array(
-						'error' => 'missing_slug',
-						'msg'	=> __( 'No field slug was sent with this request to update a default field.', 'custom-fields-for-rtb' ) . ' ' . $rtb_controller->custom_fields->common_error_msg,
-						'data'	=> array( 'field' => $field, 'post_vars' => $_POST )
-					)
-				);
-			}
-
-			$modified = get_option( $rtb_controller->custom_fields->modified_option_key );
-
-			$new = $modified;
-
-			if ( empty( $new ) ) {
-				$new = array();
-			}
-
-			if ( empty( $new[ $this->slug ] ) ) {
-				$new[ $this->slug ] = array();
-			}
-
-			$new[ $this->slug ][ 'title'] = $this->title;
-			$new[ $this->slug ][ 'fieldset'] = $this->fieldset;
-
-			if ( update_option( $rtb_controller->custom_fields->modified_option_key, $new ) ) {
-				return array(
-					true,
-					array(
-						'field'	=> $this
-					)
-				);
-
-			} else {
-
-				/**
-				 * update_option() returns false if the new option is
-				 * the same as the old option, so let's check if that's
-				 * why we got a false response and send out a true
-				 * response if there's no error with the save process.
-				 */
-				$same = true;
-
-				if ( empty( $modified ) || empty( $modified[ $this->slug ] ) ) {
-					$same = false;
-				}
-
-				if ( ( isset( $modified[ $this->slug ]['title'] ) && $modified[ $this->slug ]['title'] !== $this->title ) ||
-					( !isset( $modified[ $this->slug ]['title'] ) && !empty( $this->title ) ) ) {
-					$same = false;
-				}
-
-				if ( empty( $modified[ $this->slug ]['fieldset'] ) || $modified[ $this->slug ]['fieldset'] !== $this->fieldset ) {
-					$same = false;
-				}
-
-				if ( $same ) {
-					return array(
-						true,
-						array(
-							'field'	=> $this
-						)
-					);
-
-				} else {
-					return array(
-						false,
-						array(
-							'error' 	=> 'save_failed',
-							'msg' 		=> __( 'An error occurred while updating the label for this default field. Please try again.', 'custom-fields-for-rtb' ),
-							'field'		=> $this,
-							'option'	=> $new,
-						)
-					);
-				}
-			}
-
-		// Custom field
-		} else {
-
-			$field = array(
-				'ID'			=> $this->ID,
-				'post_title'	=> $this->title,
-			);
-
-			if ( wp_update_post( $field ) ) {
-				return array(
-					true,
-					array(
-						'title'	=> get_the_title( $this->ID ),
-					)
-				);
-
-			} else {
-				return array(
-					false,
-					array(
-						'error' 	=> 'save_failed',
-						'msg' 		=> __( 'An error occurred while updating the label for this custom field. Please try again.', 'custom-fields-for-rtb' ),
-						'field'		=> $this,
-					)
-				);
-			}
-		}
+		if ( ! rtbPaidFeatures::can( 'custom_fields' ) || ! class_exists( 'fspphRTBFieldWriter', false ) ) { return array( false, array( 'error' => 'paid_runtime_unavailable' ) ); }
+		return fspphRTBFieldWriter::save_label( $this );
 	}
 
 	/**
@@ -442,84 +299,8 @@ class cffrtbField {
 	 * @since 0.1
 	 */
 	public function save_field() {
-		global $rtb_controller;
-
-		if ( empty( $this->title ) || empty( $this->type ) || ( $this->type !== 'fieldset' && empty( $this->subtype ) ) ) {
-			return array(
-				false,
-				array(
-					'error' 	=> 'missing_data',
-					'msg' 		=> __( 'This field could not be saved because required data was missing.', 'custom-fields-for-rtb' ),
-					'field'		=> $this,
-				)
-			);
-		}
-
-		$post = array(
-			'post_title'		=> $this->title,
-			'post_type'			=> 'cffrtb_field',
-			'post_status'		=> $this->status,
-		);
-		if ( $this->has_id() ) { $post['ID'] = $this->ID; }
-		if ( !empty( $this->slug ) ) { $post['post_name'] = $this->slug; }
-		if ( !empty( $this->order ) ) { $post['menu_order'] = $this->order; }
-
-		$post = apply_filters( 'cffrtb_insert_field_data', $post, $this );
-
-		$id = wp_insert_post( $post );
-		if ( is_wp_error( $id ) || empty( $id ) ) {
-			return array(
-				false,
-				array(
-					'error' 	=> 'save_post_failed',
-					'msg' 		=> __( 'An error occurred while saving this field. Please try again. If the problem persists, please refresh the page.', 'custom-fields-for-rtb' ),
-					'field'		=> $this,
-					'wp_error'	=> $id
-				)
-			);
-		}
-
-		$is_new_field = !$this->has_id();
-
-		$this->ID = $id;
-
-		$post_item = get_post( $id );
-		$this->title = get_the_title( $id );
-		$this->slug = $post_item->post_name;
-
-		$post_meta = array(
-			'type'		=> $this->type,
-		);
-		if ( !empty( $this->subtype ) ) { $post_meta['subtype'] = $this->subtype; }
-		if ( !empty( $this->required ) ) { $post_meta['required'] = $this->required; }
-		if ( !empty( $this->fieldset ) ) { $post_meta['fieldset'] = $this->fieldset; }
-		if ( !empty( $this->options ) && $this->type == 'options' ) { $post_meta['options'] = $this->prepare_options_input(); }
-
-		$post_meta = apply_filters( 'cffrtb_insert_field_metadata', $post_meta, $this );
-
-		update_post_meta( $id, 'cffrtb', $post_meta );
-
-		$field = array(
-			'ID'	=> $this->ID,
-			'title'	=> $this->title,
-		);
-
-		if ( $this->type == 'fieldset' ) {
-			$type = 'fieldset';
-			$field['legend'] = $this->title;
-		} else {
-			$type = 'field';
-		}
-
-		return array(
-			true,
-			array(
-				'ID'			=> $this->ID,
-				'is_new_field'	=> $is_new_field,
-				'field'			=> $rtb_controller->editor->print_field( $this->slug, $field, $type ),
-				'type'			=> $this->type,
-			)
-		);
+		if ( ! rtbPaidFeatures::can( 'custom_fields' ) || ! class_exists( 'fspphRTBFieldWriter', false ) ) { return array( false, array( 'error' => 'paid_runtime_unavailable' ) ); }
+		return fspphRTBFieldWriter::save_field( $this );
 	}
 
 	/**
@@ -539,15 +320,30 @@ class cffrtbField {
 			$booking->custom_fields = array();
 		}
 
-		$input = isset( $_POST['rtb-' . $this->slug ] ) ? $_POST['rtb-' . $this->slug] : '';
+		$input = isset( $_POST['rtb-' . $this->slug ] )
+			? ( is_array( $_POST['rtb-' . $this->slug ] )
+				? array_map( 'absint', wp_unslash( $_POST['rtb-' . $this->slug ] ) )
+				: sanitize_text_field( wp_unslash( $_POST['rtb-' . $this->slug] ) ) )
+			: '';
 
-		// Skip empty fields
+		// Skip empty fields but do not skip checkboxes.
 		// required checks are performed by base plugin validation
+
+		$checkbox = 'options' === $this->type && 'checkbox' === $this->subtype;
+
 		if ( ( is_string( $input ) && trim( $input ) == '' ) ||
 			( is_array( $input ) && empty( $input ) ) ) {
-			return;
+			
+			// When a checkbox is unselected, it will not override the previously selected
+			// value because HTML Form will not submit empty checkboxes
+			if($checkbox) {
+				$input = [];
+			}
+			else {
+				return;
+			}
 		}
-
+		
 		// Option fields
 		if ( $this->type == 'options' ) {
 
@@ -569,18 +365,13 @@ class cffrtbField {
 
 			if ( $this->subtype === 'select' || $this->subtype === 'radio' ) {
 				$val = absint( $input[0] );
-				if ( isset( $this->options[ $val ] ) ) {
-					$booking->custom_fields[ $this->slug ] = $val;
-				}
+				$booking->custom_fields[ $this->slug ] = $val;
 			} elseif ( $this->subtype === 'checkbox' ) {
-				$val = array_map( 'absint', $input );
-				$new_val = array();
-				foreach( $val as $i ) {
-					if ( isset( $this->options[ $i ] ) ) {
-						$new_val[] = $i;
-					}
+				$val = array();
+				foreach( $input as $input_i ) {
+					$val[] = absint( $input_i );
 				}
-				$booking->custom_fields[ $this->slug ] = $new_val;
+				$booking->custom_fields[ $this->slug ] = $val;
 			}
 
 		// Confirm fields (always true if we've reached this stage)

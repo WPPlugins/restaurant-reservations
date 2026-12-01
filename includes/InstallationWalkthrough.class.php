@@ -10,15 +10,18 @@ if ( !defined( 'ABSPATH' ) )
 class rtbInstallationWalkthrough {
 
 	public function __construct() {
-		add_action( 'admin_menu', array($this, 'register_install_screen' ));
-		add_action( 'admin_head', array($this, 'hide_install_screen_menu_item' ));
-		add_action( 'admin_init', array($this, 'redirect'), 9999);
+		add_action( 'admin_menu', array( $this, 'register_install_screen' ) );
+		add_action( 'admin_head', array( $this, 'hide_install_screen_menu_item' ) );
+		add_action( 'admin_init', array( $this, 'redirect' ), 9999 );
 
-		add_action('admin_head', array($this, 'admin_enqueue'));
+		add_action( 'admin_head', array( $this, 'admin_enqueue') );
 
-		add_action('wp_ajax_rtb_welcome_add_menu_page', array($this, 'add_reservations_page'));
-		add_action('wp_ajax_rtb_welcome_set_schedule', array($this, 'set_schedule'));
-		add_action('wp_ajax_rtb_welcome_set_options', array($this, 'set_options'));
+		add_action( 'wp_ajax_nopriv_rtb-welcome-add-menu-page' , array( 'rtbHelper' , 'admin_nopriv_ajax' ) );
+		add_action( 'wp_ajax_rtb-welcome-add-menu-page', array( $this, 'add_reservations_page' ) );
+		add_action( 'wp_ajax_nopriv_rtb-welcome-set-schedule' , array( 'rtbHelper' , 'admin_nopriv_ajax' ) );
+		add_action( 'wp_ajax_rtb-welcome-set-schedule', array( $this, 'set_schedule' ) );
+		add_action( 'wp_ajax_nopriv_rtb-welcome-set-options' , array( 'rtbHelper' , 'admin_nopriv_ajax' ) );
+		add_action( 'wp_ajax_rtb-welcome-set-options', array( $this, 'set_options' ) );
 	}
 
 	public function redirect() {
@@ -30,9 +33,9 @@ class rtbInstallationWalkthrough {
 		if ( is_network_admin() || isset( $_GET['activate-multi'] ) )
 			return;
 
-		$bookings = get_posts(array('post_type' => 'rtb-booking'));
-		if (!empty($bookings)) {
-			set_transient('rtb-admin-install-notice', true, 5);
+		$bookings = get_posts( array( 'post_type' => 'rtb-booking', 'post_status' => 'any' ) );
+		if ( ! empty( $bookings ) ) {
+			set_transient( 'rtb-admin-install-notice', true, 5 );
 			return;
 		}
 
@@ -55,8 +58,14 @@ class rtbInstallationWalkthrough {
 	}
 
 	public function add_reservations_page() {
+
+		// Authenticate request
+		if ( !check_ajax_referer( 'rtb-getting-started', 'nonce' ) || !current_user_can( 'manage_bookings' ) ) {
+			rtbHelper::admin_nopriv_ajax();
+		}
+
 		$reservations_page = wp_insert_post(array(
-			'post_title' => (isset($_POST['reservations_page_title']) ? stripslashes_deep($_POST['reservations_page_title']) : ''),
+			'post_title' => (isset($_POST['reservations_page_title']) ? sanitize_text_field( $_POST['reservations_page_title'] ) : ''),
 			'post_content' => '',
 			'post_status' => 'publish',
 			'post_type' => 'page'
@@ -72,14 +81,28 @@ class rtbInstallationWalkthrough {
 	}
 
 	public function set_schedule() {
+
+		// Authenticate request
+		if ( !check_ajax_referer( 'rtb-getting-started', 'nonce' ) || !current_user_can( 'manage_bookings' ) ) {
+			rtbHelper::admin_nopriv_ajax();
+		}
+
 		$rtb_options = get_option( 'rtb-settings' );
-		$rtb_options['schedule-open'] = json_decode( stripslashes( $_POST['schedule_open'] ), true );
+
+		$rtb_options['schedule-open'] = rtbHelper::sanitize_text_field_recursive( $_POST['schedule_open'] );
+
 		update_option( 'rtb-settings', $rtb_options );
-	
-	    exit();
+
+		exit();
 	}
 
 	public function set_options() {
+
+		// Authenticate request
+		if ( !check_ajax_referer( 'rtb-getting-started', 'nonce' ) || !current_user_can( 'manage_bookings' ) ) {
+			rtbHelper::admin_nopriv_ajax();
+		}
+
 		$rtb_options = get_option( 'rtb-settings' );
 		$rtb_options['party-size-min'] = sanitize_text_field( $_POST['party_size_min'] );
 		$rtb_options['party-size'] = sanitize_text_field( $_POST['party_size'] );
@@ -87,23 +110,34 @@ class rtbInstallationWalkthrough {
 		$rtb_options['late-bookings'] = sanitize_text_field( $_POST['late_bookings'] );
 		$rtb_options['time-interval'] = sanitize_text_field( $_POST['time_interval'] );
 		update_option( 'rtb-settings', $rtb_options );
-	
-	    exit();
+
+		exit();
 	}
 
 	function admin_enqueue() {
-		wp_enqueue_style('rtb-admin-css', RTB_PLUGIN_URL . '/lib/simple-admin-pages/css/admin.css', array(), RTB_VERSION);
-		wp_enqueue_style('rtb-welcome-screen', RTB_PLUGIN_URL . '/assets/css/admin-rtb-welcome-screen.css', array(), RTB_VERSION);
-		wp_enqueue_style('pickadate-default', RTB_PLUGIN_URL . '/lib/simple-admin-pages/lib/pickadate/themes/default.css', array(), RTB_VERSION);
-		wp_enqueue_style('pickadate-date', RTB_PLUGIN_URL . '/lib/simple-admin-pages/lib/pickadate/themes/default.date.css', array(), RTB_VERSION);
-		wp_enqueue_style('pickadate-time', RTB_PLUGIN_URL . '/lib/simple-admin-pages/lib/pickadate/themes/default.time.css', array(), RTB_VERSION);
+
+		if ( ! isset( $_GET['page'] ) or $_GET['page'] != 'rtb-getting-started' ) { return; }
+
+		wp_enqueue_style( 'rtb-admin-css', RTB_PLUGIN_URL . '/lib/simple-admin-pages/css/admin.css', array(), RTB_VERSION );
+		wp_enqueue_style( 'rtb-welcome-screen', RTB_PLUGIN_URL . '/assets/css/admin-rtb-welcome-screen.css', array(), RTB_VERSION );
+		wp_enqueue_style( 'pickadate-default', RTB_PLUGIN_URL . '/lib/simple-admin-pages/lib/pickadate/themes/default.css', array(), RTB_VERSION );
+		wp_enqueue_style( 'pickadate-date', RTB_PLUGIN_URL . '/lib/simple-admin-pages/lib/pickadate/themes/default.date.css', array(), RTB_VERSION );
+		wp_enqueue_style( 'pickadate-time', RTB_PLUGIN_URL . '/lib/simple-admin-pages/lib/pickadate/themes/default.time.css', array(), RTB_VERSION );
 		
-		wp_enqueue_script('rtb-getting-started', RTB_PLUGIN_URL . '/assets/js/admin-rtb-welcome-screen.js', array('jquery'), RTB_VERSION);
-		wp_enqueue_script('pickadate', RTB_PLUGIN_URL . '/lib/simple-admin-pages/lib/pickadate/picker.js', array('jquery'), RTB_VERSION, true);
-		wp_enqueue_script('pickadate-date', RTB_PLUGIN_URL . '/lib/simple-admin-pages/lib/pickadate/picker.date.js', array('jquery'), RTB_VERSION, true);
-		wp_enqueue_script('pickadate-time', RTB_PLUGIN_URL . '/lib/simple-admin-pages/lib/pickadate/picker.time.js', array('jquery'), RTB_VERSION, true);
-		wp_enqueue_script('pickadate-legacy', RTB_PLUGIN_URL . '/lib/simple-admin-pages/lib/pickadate/legacy.js', array('jquery'), RTB_VERSION, true);
-		wp_enqueue_script('sap-scheduler', RTB_PLUGIN_URL . '/lib/simple-admin-pages/js/scheduler.js', array('jquery'), RTB_VERSION, true);
+		wp_enqueue_script( 'rtb-getting-started', RTB_PLUGIN_URL . '/assets/js/admin-rtb-welcome-screen.js', array('jquery'), RTB_VERSION );
+		wp_localize_script(
+			'rtb-getting-started',
+			'rtb_getting_started',
+			array(
+				'nonce' => wp_create_nonce( 'rtb-getting-started' )
+			)
+		);
+
+		wp_enqueue_script( 'pickadate', RTB_PLUGIN_URL . '/lib/simple-admin-pages/lib/pickadate/picker.js', array('jquery'), RTB_VERSION, true );
+		wp_enqueue_script( 'pickadate-date', RTB_PLUGIN_URL . '/lib/simple-admin-pages/lib/pickadate/picker.date.js', array('jquery'), RTB_VERSION, true );
+		wp_enqueue_script( 'pickadate-time', RTB_PLUGIN_URL . '/lib/simple-admin-pages/lib/pickadate/picker.time.js', array('jquery'), RTB_VERSION, true );
+		wp_enqueue_script( 'pickadate-legacy', RTB_PLUGIN_URL . '/lib/simple-admin-pages/lib/pickadate/legacy.js', array('jquery'), RTB_VERSION, true );
+		wp_enqueue_script( 'sap-scheduler', RTB_PLUGIN_URL . '/lib/simple-admin-pages/js/scheduler.js', array('jquery'), RTB_VERSION, true );
 
 		$sap_scheduler_settings[ 'schedule-open' ] = array(
 			'time_interval' 	=> 15,
@@ -162,9 +196,9 @@ class rtbInstallationWalkthrough {
 				<p><?php _e('Thanks for choosing the Five-Star Restaurant Reservations! The following will help you get started with the setup of your reservations system by creating your reservations page, setting times when bookings are allowed as well as configuring a few key options.', 'restaurant-reservations'); ?></p>
 			</div>
 			<?php } ?>
-		
+<?php if (!isset($_GET['exclude'])) { ?>		
 			<div class='rtb-welcome-screen-box rtb-welcome-screen-reservations_page rtb-welcome-screen-open' data-screen='reservations_page'>
-				<h2><?php _e('1. Add a Reservations Page', 'restaurant-reservations'); ?></h2>
+				<h2><?php _e('Add a Reservations Page', 'restaurant-reservations'); ?></h2>
 				<div class='rtb-welcome-screen-box-content'>
 					<p><?php _e('You can create a dedicated reservations booking page below, or skip this step and add your reservations to a page you\'ve already created manually.', 'restaurant-reservations'); ?></p>
 					<div class='rtb-welcome-screen-menu-page'>
@@ -175,9 +209,9 @@ class rtbInstallationWalkthrough {
 					<div class='clear'></div>
 				</div>
 			</div>
-			
+<?php } ?>		
 			<div class='rtb-welcome-screen-box rtb-welcome-screen-schedule_open' data-screen='schedule_open'>
-				<h2><?php _e('2. Create Booking Schedule', 'restaurant-reservations'); ?></h2>
+				<h2><?php echo (isset($_GET['exclude']) ? '1.' : '2.') . __(' Create Booking Schedule', 'restaurant-reservations'); ?></h2>
 				<div class='rtb-welcome-screen-box-content'>
 					<p><?php _e('Choose what times each week your restaurant is available to book reservations.', 'restaurant-reservations'); ?></p>
 					<div class='rtb-welcome-screen-created-schedule-open'>
@@ -197,7 +231,7 @@ class rtbInstallationWalkthrough {
 			</div>
 
 			<div class='rtb-welcome-screen-box rtb-welcome-screen-options' data-screen='options'>
-				<h2><?php _e('3. Set Key Options', 'restaurant-reservations'); ?></h2>
+				<h2><?php echo (isset($_GET['exclude']) ? '2.' : '3.') . __(' Set Key Options', 'restaurant-reservations'); ?></h2>
 				<div class='rtb-welcome-screen-box-content'>
 					<p><?php _e('Set a min/max party size for bookings, choose how early and late bookings can be made, and pick the time interval between different booking options.', 'restaurant-reservations'); ?></p>
 					<div class='rtb-welcome-screen-option'>
@@ -211,7 +245,7 @@ class rtbInstallationWalkthrough {
 					<div class='rtb-welcome-screen-option'>
 						<label><?php _e('Max Party Size:', 'restaurant-reservations'); ?></label>
 						<select name='party-size'>
-							<option><?php _e('Any Size', 'restaurant-reservations' ); ?></option>
+							<option value='0'><?php _e('Any Size', 'restaurant-reservations' ); ?></option>
 							<?php for ( $i = 1; $i <= 100; $i++ ) { ?>
 								<option value='<?php echo $i; ?>'><?php echo $i; ?></option>
 							<?php } ?>
@@ -244,7 +278,7 @@ class rtbInstallationWalkthrough {
 					<div class='rtb-welcome-screen-option'>
 						<label><?php _e('Time Interval:', 'restaurant-reservations'); ?></label>
 						<select name='time-interval'>
-							<option><?php _e('Every 30 minutes', 'restaurant-reservations' ); ?></option>
+							<option value='30'><?php _e('Every 30 minutes', 'restaurant-reservations' ); ?></option>
 							<option value='15'><?php _e('Every 15 minutes', 'restaurant-reservations' ); ?></option>
 							<option value='10'><?php _e('Every 10 minutes', 'restaurant-reservations' ); ?></option>
 							<option value='5'><?php _e('Every 5 minutes', 'restaurant-reservations' ); ?></option>

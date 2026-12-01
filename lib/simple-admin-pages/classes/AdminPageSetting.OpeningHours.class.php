@@ -25,7 +25,7 @@
  * @package Simple Admin Pages
  */
 
-class sapAdminPageSettingOpeningHours_2_2_0 extends sapAdminPageSetting_2_2_0 {
+class sapAdminPageSettingOpeningHours_2_7_4_rtb extends sapAdminPageSetting_2_7_4_rtb {
 
 	public $sanitize_callback = 'sanitize_text_field';
 
@@ -37,7 +37,7 @@ class sapAdminPageSettingOpeningHours_2_2_0 extends sapAdminPageSetting_2_2_0 {
 		'sap-opening-hours' => array(
 			'path'			=> 'js/opening-hours.js',
 			'dependencies'	=> array( 'jquery' ),
-			'version'		=> '2.0.a.5',
+			'version'		=> SAP_VERSION,
 			'footer'		=> true,
 		),
 	);
@@ -121,17 +121,19 @@ class sapAdminPageSettingOpeningHours_2_2_0 extends sapAdminPageSetting_2_2_0 {
 
 		?>
 
+		<fieldset <?php $this->print_conditional_data(); ?> <?php $this->print_setting_type_data(); ?>>
+
 			<table class="sap-opening-hours <?php echo ( $this->disabled ? 'disabled' : ''); ?>">
 				<tr>
 					<td>
-						<input type="hidden" id="sap-opening-hours-day-<?php echo $i; ?>-name" name="<?php echo $this->get_input_name(); ?>[<?php echo $i; ?>][day_name]" value="<?php echo esc_attr( $this->get_day_name( $this->value[$i]['day'] ) ); ?>">
-						<select name="<?php echo $this->get_input_name(); ?>[<?php echo $i; ?>][day]" id="<?php echo $this->id . '-' . $i; ?>-day" class="sap-opening-hours-day" data-target="#sap-opening-hours-day-<?php echo $i; ?>-name">
+						<input type="hidden" id="sap-opening-hours-day-<?php echo esc_attr( $i ); ?>-name" name="<?php echo esc_attr( $this->get_input_name() ); ?>[<?php echo esc_attr( $i ); ?>][day_name]" value="<?php echo esc_attr( $this->get_day_name( $this->value[$i]['day'] ) ); ?>">
+						<select name="<?php echo esc_attr( $this->get_input_name() ); ?>[<?php echo esc_attr( $i ); ?>][day]" id="<?php echo esc_attr( $this->id . '-' . $i ); ?>-day" class="sap-opening-hours-day" data-target="#sap-opening-hours-day-<?php echo esc_attr( $i ); ?>-name">
 							<option value=""></option>
 
 							<?php foreach ( $this->weekdays as $id => $name ) : ?>
 
-							<option value="<?php echo $id; ?>" data-name="<?php echo esc_attr( $name ); ?>"<?php if ( $this->value[$i]['day'] == $id ) : ?> selected<?php endif; ?>>
-								<?php echo $name; ?>
+							<option value="<?php echo esc_attr( $id ); ?>" data-name="<?php echo esc_attr( $name ); ?>"<?php if ( $this->value[$i]['day'] == $id ) : ?> selected<?php endif; ?>>
+								<?php echo esc_html( $name ); ?>
 							</option>
 
 							<?php endforeach; ?>
@@ -139,12 +141,14 @@ class sapAdminPageSettingOpeningHours_2_2_0 extends sapAdminPageSetting_2_2_0 {
 						</select>
 					</td>
 					<td>
-						<input name="<?php echo $this->get_input_name(); ?>[<?php echo $i; ?>][hours]" type="text" id="<?php echo $this->id . '-' . $i; ?>-hours" value="<?php echo $this->value[$i]['hours']; ?>" class="regular-text sap-opening-hours-hours" />
+						<input name="<?php echo esc_attr( $this->get_input_name() ); ?>[<?php echo esc_attr( $i ); ?>][hours]" type="text" id="<?php echo esc_attr( $this->id . '-' . $i ); ?>-hours" value="<?php echo esc_attr( $this->value[$i]['hours'] ); ?>" class="regular-text sap-opening-hours-hours" />
 					</td>
 				</tr>
 			</table>
 
 			<?php $this->display_disabled(); ?>	
+
+		</fieldset>
 
 		<?php
 

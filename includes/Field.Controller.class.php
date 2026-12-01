@@ -17,6 +17,11 @@ class rtbFieldController {
 	public $system_fields;
 
 	/**
+	 * System fieldsets
+	 */
+	public $system_fieldsets;
+
+	/**
 	 * Default fields
 	 *
 	 * @var array
@@ -40,6 +45,8 @@ class rtbFieldController {
 	*/
 	public $checkbox_icon;
 
+	public $default_values;
+
 	/**
 	 * Go!
 	 *
@@ -51,7 +58,7 @@ class rtbFieldController {
 		add_filter( 'rtb_booking_form_fields', array( $this, 'get_default_fields' ), 1, 2 );
 
 		// Modify fields based on modified options array
-		add_filter( 'rtb_booking_form_fields', array( $this, 'modify_form_fields' ), 20, 2 );
+		add_filter( 'rtb_booking_form_fields', array( $this, 'modify_form_fields' ), 20, 3 );
 
 		// Modify bookings table columns
 		add_filter( 'rtb_bookings_table_columns', array( $this, 'modify_bookings_columns' ) );
@@ -235,210 +242,9 @@ class rtbFieldController {
 	 * @todo this does not handle disabled fields or fieldsets yet
 	 * @since 0.1
 	 */
-	public function modify_form_fields( $fields, $request ) {
-		global $rtb_controller;
-
-		$modified = get_option( $rtb_controller->custom_fields->modified_option_key );
-
-		// Strip out a location field when it has been saved to the modified option,
-		// but the multi-locations feature is no longer enabled.
-		if ( !empty( $modified['location'] ) && !$rtb_controller->locations->post_type ) {
-			unset( $modified['location'] );
-		}
-
-		$fields_query = new WP_Query( array( 'post_type' => 'cffrtb_field', 'post_status' => 'publish', 'posts_per_page' => 1000 ) );
-
-		if ( empty( $modified ) && !$fields_query->have_posts() ) {
-			wp_reset_query();
-			return $fields;
-		}
-
-		// Add custom fields
-		global $post;
-		while( $fields_query->have_posts() ) {
-			$fields_query->the_post();
-
-			$meta = get_post_meta( get_the_ID(), 'cffrtb', true );
-
-			if ( $meta['type'] == 'fieldset' ) {
-
-				$pre_existing_fields = !empty( $fields[ $post->post_name ] ) && !empty( $fields[ $post->post_name ]['fields'] ) ? $fields[ $post->post_name ]['fields'] : array();
-
-				$fields[ $post->post_name ] = array(
-					'legend'	=> get_the_title(),
-					'order'		=> $post->menu_order,
-					'fields'	=> $pre_existing_fields,
-					'ID'		=> get_the_ID(),
-				);
-
-				continue;
-
-			}
-
-			if ( empty( $meta['fieldset'] ) ) {
-				end( $fields );
-				$meta['fieldset'] = key( $fields );
-				reset( $fields );
-			}
-
-			if ( empty( $fields[ $meta['fieldset'] ] ) ) {
-				$fields[ $meta['fieldset'] ] = array( 'fields' => array() );
-			}
-
-			$fields[ $meta['fieldset'] ]['fields'][ $post->post_name ] = array(
-				'title'				=> get_the_title(),
-				'request_input'		=> rtb_get_request_input( $post->post_name, $request ),
-				'callback'			=> $this->get_callback_function( $meta['type'], $meta['subtype'] ),
-				'required'			=> !empty( $meta['required'] ),
-				'order'				=> $post->menu_order,
-				'ID'				=> get_the_ID(),
-			);
-
-			if ( !empty( $meta['options'] ) ) {
-				$fields[ $meta['fieldset'] ]['fields'][ $post->post_name ]['callback_args'] = array(
-					'options' => $this->format_option_field_values( $meta['options'] ),
-				);
-			}
-		}
-
-		// Disable default fields
-		if ( !empty( $modified ) ) {
-			$orphans = array();
-			$disabled = array();
-			foreach( $modified as $slug => $item ) {
-
-				if ( empty( $item['fieldset'] ) ) {
-					continue;
-				}
-
-				if ( !empty( $item['disabled'] ) ) {
-
-					// Disable a fieldset and store any orphaned fields
-					if ( $item['fieldset'] == $slug ) {
-						if ( isset( $fields[ $slug ] ) ) {
-							$orphans = array_merge( $orphans, $fields[ $slug ]['fields'] );
-							unset( $fields[ $slug ] );
-						}
-
-					// Find and disable a field
-					} else {
-						foreach( $fields as $fieldset_slug => $fieldset ) {
-							if ( array_key_exists( $slug, $fieldset['fields'] ) ) {
-								unset( $fields[ $fieldset_slug ]['fields'][ $slug ] );
-								$disabled[] = $slug;
-								break;
-							}
-						}
-					}
-
-					$disabled[] = $slug;
-				}
-			}
-
-			// Add any orphan'd fields into an extra fieldset so they can be
-			// moved
-			if ( count( $orphans ) ) {
-				$fields['cffrtb-extra-fields'] = array(
-					'fields' => $orphans
-				);
-			}
-
-			// Remove disabled fields from the $modified array so we're
-			// no longer messing with them
-			foreach( $disabled as $slug ) {
-				unset( $modified[$slug] );
-			}
-
-			// Move default fields
-			foreach( $modified as $slug => $item ) {
-
-				if ( empty( $item['fieldset'] ) || $item['fieldset'] == $slug ) {
-					continue;
-				}
-
-				// Field exists in fieldset - doesn't need to be moved
-				if ( !empty( $fields[ $item['fieldset'] ] ) && !empty( $fields[ $item['fieldset'] ]['fields'][ $slug ] ) ) {
-					continue;
-
-				// Field needs to be moved
-				} else {
-
-					if ( empty( $fields[ $item['fieldset'] ] ) ) {
-						$fields[ $item['fieldset'] ] = array(
-							'fields'	=> array()
-						);
-					}
-
-					// Find, copy and then remove the existing field
-					foreach( $fields as $fieldset_slug => $fieldset ) {
-						if ( array_key_exists( $slug, $fieldset['fields'] ) ) {
-							$fields[ $item['fieldset'] ]['fields'][ $slug ] = $fieldset['fields'][ $slug ];
-							unset( $fields[ $fieldset_slug ]['fields'][ $slug ] );
-							break;
-						}
-					}
-				}
-			}
-
-			// Modify default titles for fields and fieldsets and add order
-			foreach( $modified as $slug => $field ) {
-
-				if ( empty( $field['fieldset'] ) ) {
-					continue; // @todo this suggests an error in the data
-				}
-
-				// Fieldset
-				if ( $slug == $field['fieldset'] ) {
-
-					if ( !empty( $field['title'] ) ) {
-						$fields[ $slug ]['legend'] = $field['title'];
-					}
-
-					if ( array_key_exists( 'order', $field ) ) {
-						$fields[ $slug ]['order'] = $field['order'];
-					}
-
-				// Field
-				} else {
-
-					if ( !empty( $field['title'] ) ) {
-						$fields[ $field['fieldset'] ]['fields'][ $slug ]['title'] = $field['title'];
-					}
-
-					if ( array_key_exists( 'order', $field ) ) {
-						$fields[ $field['fieldset'] ]['fields'][ $slug ]['order'] = $field['order'];
-					}
-				}
-			}
-		}
-
-		// Remove the extra fieldset if it has been created but is no
-		// longer used
-		if ( isset( $fields['cffrtb-extra-fields'] ) && empty( $fields['cffrtb-extra=fields']['fields'] ) ) {
-			unset( $fields['cffrtb-extra-fields'] );
-		}
-
-		// Sort the fieldsets and fields by order
-		$first = reset( $fields );
-		if ( isset( $first['order'] ) ) {
-			uasort( $fields, array( $this, 'sort_by_order' ) );
-			foreach( $fields as $slug => $fieldset ) {
-
-				// Sort fields in fieldset
-				if ( isset( $fields[ $slug ]['fields'] ) ) {
-					uasort( $fields[ $slug ]['fields'], array( $this, 'sort_by_order' ) );
-
-				// Pass an empty array of fields in the fieldset to reduce
-				// chance of unwanted PHP notices in 3rd party code
-				} else {
-					$fields[ $slug ]['fields'] = array();
-				}
-			}
-		}
-
-		wp_reset_query();
-
-		return $fields;
+	public function modify_form_fields( $fields, $request, $args) {
+		if ( ! rtbPaidFeatures::can( 'custom_fields' ) || ! class_exists( 'fspphRTBFormFields', false ) ) { return $fields; }
+		return fspphRTBFormFields::modify_form_fields( $fields, $request, $args );
 	}
 
 	/**
@@ -514,12 +320,14 @@ class rtbFieldController {
 		if ( $field->type == 'options' && is_array( $val ) ) {
 			$display_vals = array();
 			foreach( $val as $val_i ) {
-				if ( isset( $field->options[ $val_i ] ) ) {
-					$display_vals[] = esc_html( $this->get_option_val_by_id( $val_i, $field->options ) );
-				}
+				$option_label = $this->get_option_val_by_id( $val_i, $field->options );
+				if ( '' === $option_label ) { continue; }
+				$display_vals[] = esc_html( $option_label );
 			}
 
-			if ( $use_html ) {
+			if ( empty( $display_vals ) ) {
+				$display_val = '';
+			} elseif ( $use_html ) {
 				$display_val = '<ul><li>' . $checkbox_icon . join( '</li><li>' . $checkbox_icon, $display_vals ) . '</li></ul>';
 			} else {
 				$display_val = join( esc_html_x( ', ', 'separator between two selected options', 'custom-fields-for-rtb' ), $display_vals );

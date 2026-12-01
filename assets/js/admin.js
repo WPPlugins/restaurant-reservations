@@ -1,9 +1,78 @@
 /* Javascript for Restaurant Reservations admin */
 jQuery(document).ready(function ($) {
 
+	// Only if on bookings page
+	if( 
+		'rtb-bookings' == ( new URL( window.location.href ) ).searchParams.get( 'page' )
+		&&
+		0 < parseInt( rtb_admin.refresh_booking_listing )
+	) {
+		let refresh_interval = ( parseInt( rtb_admin.refresh_booking_listing ) * 1000);
+
+		let refresh = setTimeout(function() {
+			window.location = window.location.href;
+		}, refresh_interval);
+
+		$(document).on('click', function(event) {
+			clearTimeout(refresh);
+
+			refresh = setTimeout(function() {
+				window.location = window.location.href;
+			}, refresh_interval);
+		});
+	}
+
 	// Show/hide date filter in bookings list
 	$( '#rtb-date-filter-link' ).click( function() {
 		$( '#rtb-filters' ).toggleClass( 'date-filters-visible' );
+	});
+
+	// Name filter helper
+	$(document)
+		.on('click', '#rtb-filters .filter_submit a' , function(ev) {
+			ev.preventDefault();
+			filterByDetails();
+		})
+		.on('keydown', '#rtb-filters .filter_name input, #rtb-filters .filter_email input, #rtb-filters .filter_phone input, #rtb-filters .filter_table input' , function(ev) {
+			if(event.keyCode == 13) {
+				event.preventDefault();
+				filterByDetails();
+				return false;
+			}
+		});
+
+	function filterByDetails() {
+		let name = $('#rtb-filters .filter_name input').val();
+		let email = $('#rtb-filters .filter_email input').val();
+		let phone = $('#rtb-filters .filter_phone input').val();
+		let table = $('#rtb-filters .filter_table input').val();
+
+		let href = $('#rtb-filters .filter_submit a').prop('href');
+
+		if ( name ) { href += '&filter_name='+encodeURIComponent(name); }
+		if ( email ) { href += '&filter_email='+encodeURIComponent(email); }
+		if ( phone ) { href += '&filter_phone='+encodeURIComponent(phone); }
+		if ( table ) { href += '&filter_table='+encodeURIComponent(table); }
+		
+		window.location = href;
+	}
+
+	// Construct anchor URL for Specific date filter to send a GET request instead
+	// of post request. This will let pagniation work properly
+	$(document).on('click', '.date-filters input[type="submit"]', function(event) {
+		event.preventDefault();
+		
+		let args = [];
+		let url = new URL(window.location.href);
+
+		$('.date-filters input[type="hidden"]').each((i, x) => {
+			'' === $(x).val() ? null : args.push([$(x).prop('name'), $(x).val()]);
+		});
+
+		args.push(['page', url.searchParams.get('page')]);
+		args = new URLSearchParams(args);
+
+		window.location = `${url.origin}${url.pathname}?${args.toString()}`;
 	});
 
 	// Add date picker to date filter in admin
@@ -26,6 +95,32 @@ jQuery(document).ready(function ($) {
 		});
 	});
 
+	// Add a time picker for filtering in admin
+	$ ( '#start-time, #end-time' ).each( function() {
+		var $time_input = $( this );
+
+		$time_input.pickatime({
+			format: rtb_pickadate.time_format,
+			formatSubmit: 'h:i A',
+			hiddenName: true,
+			interval: parseInt( rtb_pickadate.time_interval, 10 ),
+			container: 'body',
+
+			// Select the value when loaded if a value has been set
+			onStart: function() {
+				if ( $time_input.val()	!== '' ) {
+					var today = new Date();
+					var today_date = today.getFullYear() + '/' + ( today.getMonth() + 1 ) + '/' + today.getDate();
+					var time = new Date( today_date + ' ' + $time_input.val() );
+					if ( Object.prototype.toString.call( time ) === "[object Date]" ) {
+						this.set( 'select', time );
+					}
+
+				}
+			}
+		});
+	});
+
 	// Show or hide extra booking details in the bookings table
 	$( '.rtb-show-details' ).click( function (e) {
 		e.preventDefault();
@@ -33,9 +128,7 @@ jQuery(document).ready(function ($) {
 	});
 
 	// Register clicks on action links
-	$( '#rtb-bookings-table tr .actions' ).click( function(e) {
-
-		e.stopPropagation();
+	$( document ).on('click', '#rtb-bookings-table tr .actions, #rtb-details-modal .actions', function(e) {
 
 		var target = $(e.target);
 		var action = target.data( 'action' );
@@ -55,6 +148,7 @@ jQuery(document).ready(function ($) {
 			rtb_trash_booking( target.data( 'id' ), cell );
 
 		} else if ( target.data( 'action' ) == 'email') {
+			rtb_toggle_details_modal(false);
 			rtb_toggle_email_modal( true, target.data( 'id'), target.data( 'email' ), target.data( 'name' ) );
 
 		} else if ( target.data( 'action' ) == 'ban') {
@@ -67,10 +161,82 @@ jQuery(document).ready(function ($) {
 		e.preventDefault();
 	});
 
+	// Register clicks on the 'Send Email' bulk action
+	$( '#rtb-bookings-table .bulkactions #doaction' ).on( 'click', function(e) {
+
+		var target = $( e.target );
+		var select = target.parent().find( 'select' ).first();
+
+		if ( select.val() != 'send-email' ) { return; }
+
+		e.stopPropagation();
+		e.preventDefault();
+
+		var booking_ids = [];
+
+		$( 'input[name="bookings[]"]:checked' ).each( function() {
+			booking_ids.push( $( this ).val() );
+		});
+
+		rtb_toggle_email_modal( true, booking_ids.join(','), 'multiple-emails', 'Multiple Bookings' );
+	});
+
 	// Show booking form modal
 	$( '.add-booking' ).click( function( e ) {
 		e.preventDefault();
 		rtb_toggle_booking_form_modal( true );
+	});
+	$( document ).on( 'click', '.rtb-service-save', function() {
+		var button = $( this );
+		var row = button.closest( 'tr[data-booking-id]' );
+		var field = button.data( 'field' );
+		var feedback = row.find( '.rtb-service-feedback' );
+		var params = {
+			action: 'rtb-admin-service-update',
+			nonce: rtb_admin.nonce,
+			booking_id: row.data( 'booking-id' ),
+			revision: row.attr( 'data-revision' ),
+			override: row.find( '.rtb-service-override-input' ).is( ':checked' ) ? 1 : 0
+		};
+		if ( field === 'status' ) { params.status = row.find( '.rtb-service-status' ).val(); }
+		if ( field === 'table' ) {
+			params.table_present = 1;
+			params.table = row.find( '.rtb-service-tables' ).val() || [];
+		}
+		button.prop( 'disabled', true );
+		feedback.text( '' );
+		$.post( ajaxurl, params ).done( function( response ) {
+			if ( response.success ) {
+				row.attr( 'data-revision', response.data.revision );
+				// Use the persisted status, preserving extension/alternating classes.
+				if ( ( rtb_admin.booking_statuses || [] ).indexOf( response.data.status ) !== -1 ) {
+					row.removeClass( rtb_admin.booking_statuses.join( ' ' ) ).addClass( response.data.status );
+					row.find( '.rtb-service-status' ).val( response.data.status );
+				}
+				feedback.text( 'Saved.' );
+			} else {
+				feedback.text( response.data && response.data.msg ? response.data.msg : 'Booking changed. Reload and retry.' );
+			}
+		} ).fail( function( xhr ) {
+			var response = xhr.responseJSON;
+			feedback.text( response && response.data && response.data.msg ? response.data.msg : 'Could not save. Reload and retry.' );
+		} ).always( function() { button.prop( 'disabled', false ); } );
+	});
+	$( document ).on( 'change', 'input[name="rtb-walk-in"]', function() {
+		if ( ! this.checked || rtb_booking_modal.find( 'input[name=ID]' ).val() ) { return; }
+		rtb_booking_modal_fields.find( '#rtb-post-status' ).val( 'arrived' );
+		var date = rtb_booking_modal_fields.find( '#rtb-date' );
+		var time = rtb_booking_modal_fields.find( '#rtb-time' );
+		if ( ! date.val() ) {
+			var datePicker = date.pickadate( 'picker' );
+			if ( datePicker ) { datePicker.set( 'select', rtb_booking_modal.data( 'today' ), { format: 'yyyy/mm/dd' } ); }
+			else { date.val( rtb_booking_modal.data( 'today' ) ); }
+		}
+		if ( ! time.val() ) {
+			var timePicker = time.pickatime( 'picker' );
+			if ( timePicker ) { timePicker.set( 'select', rtb_booking_modal.data( 'now' ), { format: 'h:i A' } ); }
+			else { time.val( rtb_booking_modal.data( 'now' ) ); }
+		}
 	});
 
 	// Show column configuration modal
@@ -139,10 +305,12 @@ jQuery(document).ready(function ($) {
 
 			if ( typeof booking == 'undefined' ) {
 				rtb_booking_modal_fields.find( '#rtb-post-status' ).val( 'confirmed' );
+				rtb_booking_modal.find( 'input[name="rtb-revision"]' ).val( '' );
 				rtb_booking_modal_submit.html( rtb_admin.strings.add_booking );
 			} else {
 				rtb_booking_modal_submit.html( rtb_admin.strings.edit_booking );
 				rtb_booking_modal.find( 'input[name=ID]' ).val( booking.ID );
+				if ( rtb_pickadate.enable_tables ) { rtb_booking_form.update_possible_tables(); }
 			}
 
 			$( 'body' ).addClass( 'rtb-hide-body-scroll' );
@@ -157,6 +325,7 @@ jQuery(document).ready(function ($) {
 			rtb_booking_modal_submit.prop( 'disabled', false );
 			rtb_booking_modal_cancel.prop( 'disabled', false );
 			rtb_booking_modal.find( 'input[name=ID]' ).val( '' );
+			rtb_booking_modal.find( 'input[name="rtb-revision"]' ).val( '' );
 
 			$( 'body' ).removeClass( 'rtb-hide-body-scroll' );
 		}
@@ -186,7 +355,7 @@ jQuery(document).ready(function ($) {
 			rtb_email_modal.find( 'input[name=ID]' ).val( id );
 			rtb_email_modal.find( 'input[name=email]' ).val( email );
 			rtb_email_modal.find( 'input[name=name]' ).val( name );
-			rtb_email_modal.find( '.rtb-email-to' ).html( name + ' &lt;' + email + '&gt;' );
+			rtb_email_modal.find( '.rtb-email-to' ).text( name + ' <' + email + '>' );
 
 			$( 'body' ).addClass( 'rtb-hide-body-scroll' );
 
@@ -219,11 +388,20 @@ jQuery(document).ready(function ($) {
 	/**
 	 * Show or hide the booking details modal
 	 */
+	var rtb_details_cleanup_timer;
 	function rtb_toggle_details_modal( show, content ) {
+		clearTimeout( rtb_details_cleanup_timer );
 
 		if ( show ) {
 			rtb_details_modal.addClass( 'is-visible' ).scrollTop( 0 )
 				.find( '.rtb-details-data' ).html( content );
+			// Complete legacy text formatting before asynchronous history takes ownership
+			// of its panel. Replacing .value HTML afterwards detaches the pending request's node.
+			rtb_details_modal.find( '.details .value' ).each(function () {
+				if ( $(this).find( '.rtb-notification-history' ).length ) { return; }
+				var original = $(this).html(), formatted = original.replace(/&lt;(.*?)br(.*?)\/&gt;/gmi, '<br>');
+				if ( formatted !== original ) { $(this).html( formatted ); }
+			});
 			$( 'body' ).addClass( 'rtb-hide-body-scroll' );
 			rtb_details_modal.find( '.actions' ).click( function(e) {
 				var target = $( e.target );
@@ -236,11 +414,13 @@ jQuery(document).ready(function ($) {
 					rtb_toggle_delete_modal( true, target.data( 'id'), target.data( 'email' ) );
 				}
 			});
+			rtb_details_modal.trigger('rtb:details-open');
 
 		} else {
 			rtb_details_modal.removeClass( 'is-visible' );
+			rtb_details_modal.trigger('rtb:details-close');
 			$( 'body' ).removeClass( 'rtb-hide-body-scroll' );
-			setTimeout( function() {
+			rtb_details_cleanup_timer = setTimeout( function() {
 				rtb_details_modal.find( '.rtb-details-data' ).empty();
 			}, 300 );
 		}
@@ -313,6 +493,7 @@ jQuery(document).ready(function ($) {
 	function rtb_reset_booking_form_modal_fields() {
 		rtb_booking_modal_fields.find( 'input,select, textarea' ).not( 'input[type="checkbox"],input[type="radio"]' ).val( '' );
 		rtb_booking_modal_fields.find( 'input[name=rtb-notifications]' ).removeAttr( 'checked' );
+		rtb_booking_modal_fields.find( 'input[name="rtb-walk-in"]' ).prop( 'checked', false );
 	}
 
 	/**
@@ -334,6 +515,7 @@ jQuery(document).ready(function ($) {
 
 			if ( r.success ) {
 				rtb_toggle_booking_form_modal( true, r.data.fields, r.data.booking );
+				rtb_booking_modal.find( 'input[name="rtb-revision"]' ).val( r.data.revision );
 
 			} else {
 
@@ -830,147 +1012,6 @@ jQuery(document).ready(function ($) {
 });
 
 
-/* Javascript for Export Bookings for Restaurant Reservations admin */
-jQuery(document).ready(function ($) {
-
-	/**
-	 * Modal to generate an export
-	 */
-	var ebfrtb_export_modal = $( '#ebfrtb-options-modal' );
-	var ebfrtb_export_modal_form = ebfrtb_export_modal.find( 'form' );
-	var ebfrtb_export_modal_date_range = ebfrtb_export_modal_form.find( '.date-range' );
-	var ebfrtb_export_modal_submit = ebfrtb_export_modal_form.find( 'button' );
-	var ebfrtb_export_modal_cancel = ebfrtb_export_modal_form.find( '#ebfrtb-cancel-export-modal' );
-
-	/**
-	 * Show or hide the booking form modal
-	 */
-	function ebfrtb_toggle_export_modal( show ) {
-
-		if ( show ) {
-			ebfrtb_export_modal.scrollTop( 0 ).addClass( 'is-visible' );
-		} else {
-			ebfrtb_export_modal.removeClass( 'is-visible' );
-			ebfrtb_export_modal_form.find( 'select option:selected' ).attr( 'selected', false );
-			ebfrtb_export_modal_date_range.find( '.selector .options a' ).first().trigger( 'click' );
-			ebfrtb_export_modal_form.find( '.status input' ).each( function() {
-				if ( $(this).val() === 'confirmed' ) {
-					$(this).attr( 'checked', true );
-				} else {
-					$(this).attr( 'checked', false );
-				}
-			});
-
-			if ( ebfrtb_picker_start_date && ebfrtb_picker_end_date ) {
-				ebfrtb_picker_start_date.pickadate( 'picker' ).clear();
-				ebfrtb_picker_end_date.pickadate( 'picker' ).clear();
-			}
-		}
-	}
-
-	// Show export modal
-	$( '.ebfrtb-export-button').click( function(e) {
-
-		e.stopPropagation();
-		e.preventDefault();
-
-		ebfrtb_toggle_export_modal( true );
-	});
-
-	// Close export modal when background or cancel button is clicked
-	ebfrtb_export_modal.click( function(e) {
-
-		if ( $(e.target).is( ebfrtb_export_modal ) ) {
-			ebfrtb_toggle_export_modal( false );
-		}
-
-		if ( $(e.target).is( ebfrtb_export_modal_cancel ) && ebfrtb_export_modal_cancel ) {
-			ebfrtb_toggle_export_modal( false );
-		}
-	});
-
-	// Close export modal when ESC is keyed
-	$( document ).keyup( function(e) {
-		if ( e.which == '27' ) {
-			ebfrtb_toggle_export_modal( false );
-		}
-	});
-
-	// Select a date option
-	ebfrtb_export_modal_date_range.find( '.selector .options' ).click( function(e) {
-
-		var target = $( e.target );
-
-		if ( target.hasClass( 'current' ) || !target.data( 'type' ) ) {
-			return;
-		}
-
-		// Set the hidden field value
-		ebfrtb_export_modal_date_range.find( 'input[name="date_range"]' ).val( target.data( 'type' ) );
-
-		// Reset date input fields
-		if ( ebfrtb_picker_start_date && ebfrtb_picker_end_date ) {
-			ebfrtb_picker_start_date.pickadate( 'picker' ).clear();
-			ebfrtb_picker_end_date.pickadate( 'picker' ).clear();
-		}
-
-		// Show selection details
-		ebfrtb_export_modal_date_range.find( '.selector > div' ).slideUp();
-		ebfrtb_export_modal_date_range.find( '.' + target.data( 'type' ) ).slideDown();
-
-		// Update current selection
-		ebfrtb_export_modal_date_range.find( '.options a' ).removeClass( 'current' );
-		target.addClass( 'current' );
-	})
-
-	// Select the first date option on page load
-	.find( 'a' ).first().trigger( 'click' );
-
-	// Load the date pickers
-	var ebfrtb_picker_start_date;
-	var ebfrtb_picker_end_date;
-	if ( typeof rtb_pickadate !== 'undefined' ) {
-
-		var settings = {
-			format: rtb_pickadate.date_format,
-			formatSubmit: 'yyyy-mm-dd',
-			hiddenName: true,
-			container: 'body'
-		};
-
-		ebfrtb_picker_start_date = $( '#ebfrtb-start-date' ).pickadate( settings );
-		ebfrtb_picker_end_date = $( '#ebfrtb-end-date' ).pickadate( settings );
-	}
-
-	// Load export
-	ebfrtb_export_modal_submit.click( function(e) {
-
-		e.stopPropagation();
-		e.preventDefault();
-
-		if ( $(this).prop( 'disabled' ) === true ) {
-			return;
-		}
-
-		var url = rtb_admin.export_url;
-		var statuses = [];
-		var form = ebfrtb_export_modal_form.serializeArray();
-		for( var i in form ) {
-
-			if ( form[i].name == 'status' ) {
-				statuses.push( form[i].value );
-			} else {
-				url += '&' + form[i].name + '=' + form[i].value;
-			}
-		}
-		url += '&status=' + statuses.join();
-
-		window.open( encodeURI( url ) );
-	});
-
-});
-
-
 /*NEW DASHBOARD MOBILE MENU AND WIDGET TOGGLING*/
 jQuery(document).ready(function($){
 	$('#rtb-dash-mobile-menu-open').click(function(){
@@ -979,6 +1020,7 @@ jQuery(document).ready(function($){
 		$('#rtb-dash-mobile-menu-down-caret').toggle();
 		return false;
 	});
+
 	$(function(){
 		$(window).resize(function(){
 			if($(window).width() > 800){
@@ -991,44 +1033,51 @@ jQuery(document).ready(function($){
 			}
 		}).resize();
 	});	
+
 	$('#rtb-dashboard-support-widget-box .rtb-dashboard-new-widget-box-top').click(function(){
 		$('#rtb-dashboard-support-widget-box .rtb-dashboard-new-widget-box-bottom').toggle();
 		$('#rtb-dash-mobile-support-up-caret').toggle();
 		$('#rtb-dash-mobile-support-down-caret').toggle();
 	});
+
 	$('#rtb-dashboard-optional-table .rtb-dashboard-new-widget-box-top').click(function(){
 		$('#rtb-dashboard-optional-table .rtb-dashboard-new-widget-box-bottom').toggle();
 		$('#rtb-dash-optional-table-up-caret').toggle();
 		$('#rtb-dash-optional-table-down-caret').toggle();
 	});
+
+	$('.rtb-ultimate-upgrade-dismiss').on('click', function() {
+		$('#rtb-dashboard-upgrade-box').addClass('rtb-hidden');
+		$('#rtb-dashboard-show-upgrade-box-link').removeClass('rtb-hidden');
+
+		var params = {
+			action: 'rtb_hide_upgrade_box',
+			nonce: rtb_admin.nonce
+		};
+
+		var data = $.param( params );
+		$.post( ajaxurl, data );
+	});
+
+	$('#rtb-dashboard-show-upgrade-box-link').on('click', function() {
+		$('#rtb-dashboard-show-upgrade-box-link').addClass('rtb-hidden');
+		$('#rtb-dashboard-upgrade-box').removeClass('rtb-hidden');
+
+		var params = {
+			action: 'rtb_display_upgrade_box',
+			nonce: rtb_admin.nonce
+		};
+
+		var data = $.param( params );
+		$.post( ajaxurl, data );
+	});
 });
 
-/*LOCK BOXES*/
-jQuery(document).ready(function($){
-	$(function(){
-		$(window).resize(function(){
-			$('.rtb-premium-options-table-overlay').each(function(){
-				var eachProTableOverlay = $(this);
-				var associatedTable = eachProTableOverlay.next();
-				var tableWidth = associatedTable.outerWidth(true);
-				associatedTable.css('min-height', '240px');
-				var tableHeight = associatedTable.outerHeight();
-				var tablePosition = associatedTable.position();
-				var tableLeft = tablePosition.left; 
-				var tableTop = tablePosition.top; 
-				eachProTableOverlay.css('width', tableWidth+'px');
-				eachProTableOverlay.css('height', tableHeight+'px');
-				eachProTableOverlay.css('left', tableLeft+'px');
-				eachProTableOverlay.css('top', tableTop+'px');
-			});
-		}).resize();
-	});	
-});
 
 //OPTIONS PAGE YES/NO TOGGLE SWITCHES
 jQuery(document).ready(function($){
 	$('.rtb-admin-option-toggle').on('change', function() {
-		var Input_Name = $(this).data('inputname'); console.log(Input_Name);
+		var Input_Name = $(this).data('inputname'); 
 		if ($(this).is(':checked')) {
 			$('input[name="' + Input_Name + '"][value="1"]').prop('checked', true).trigger('change');
 			$('input[name="' + Input_Name + '"][value=""]').prop('checked', false);
@@ -1038,4 +1087,83 @@ jQuery(document).ready(function($){
 			$('input[name="' + Input_Name + '"][value=""]').prop('checked', true);
 		}
 	});
+});
+
+/* Handle Trial Type Selection */
+jQuery(document).ready(function($) {
+	
+	jQuery( '.fsp-premium-helper-dashboard-new-trial-button' ).on('click', function() {
+
+		jQuery( '.rtb-trial-version-select-modal-background , .rtb-trial-version-select-modal' ).removeClass( 'rtb-hidden' );
+
+		return false;
+	});
+
+	jQuery( '.rtb-trial-version-select-modal-submit' ).on( 'click', function() {
+
+		var selected_version = jQuery( 'input[name="rtb-trial-version"]:checked' ).val();
+
+		if ( selected_version == 'ultimate' ) { jQuery( 'input[name="plugin_name"]').val( 'RTU' ); }
+		
+		jQuery( '#fsp-trial-form' ).submit();
+	});
+});
+
+
+// About Us Page
+jQuery( document ).ready( function( $ ) {
+
+	jQuery( '.rtb-about-us-tab-menu-item' ).on( 'click', function() {
+
+		jQuery( '.rtb-about-us-tab-menu-item' ).removeClass( 'rtb-tab-selected' );
+		jQuery( '.rtb-about-us-tab' ).addClass( 'rtb-hidden' );
+
+		var tab = jQuery( this ).data( 'tab' );
+
+		jQuery( this ).addClass( 'rtb-tab-selected' );
+		jQuery( '.rtb-about-us-tab[data-tab="' + tab + '"]' ).removeClass( 'rtb-hidden' );
+	} );
+
+	jQuery( '.rtb-about-us-send-feature-suggestion' ).on( 'click', function() {
+
+		var feature_suggestion = jQuery( '.rtb-about-us-feature-suggestion textarea' ).val();
+		var email_address = jQuery( '.rtb-about-us-feature-suggestion input[name="feature_suggestion_email_address"]' ).val();
+	
+		var params = {};
+
+		params.nonce  				= rtb_admin.nonce;
+		params.action 				= 'rtb_send_feature_suggestion';
+		params.feature_suggestion	= feature_suggestion;
+		params.email_address 		= email_address;
+
+		var data = jQuery.param( params );
+		jQuery.post( ajaxurl, data, function() {} );
+
+		jQuery( '.rtb-about-us-feature-suggestion' ).prepend( '<p>Thank you, your feature suggestion has been submitted.' );
+	} );
+} );
+
+
+//SETTINGS PREVIEW SCREENS
+
+jQuery( document ).ready( function() {
+
+	jQuery( '.rtb-settings-preview' ).prevAll( 'h2' ).hide();
+	jQuery( '.rtb-settings-preview' ).prevAll( '.sap-tutorial-toggle' ).hide();
+	jQuery( '.rtb-settings-preview .sap-tutorial-toggle' ).hide();
+});
+
+// NEW PLUGIN NOTICE
+
+jQuery( document ).ready( function( $ ) {
+
+  jQuery(document).on( 'click', '.ait-iat-new-plugin-notice .notice-dismiss', function( event ) {
+    var data = jQuery.param({
+      action: 'rtb_hide_new_plugin_notice',
+      plugin: 'ait_iat',
+      nonce: rtb_admin.nonce
+    });
+
+    jQuery.post( ajaxurl, data, function() {} );
+  });
 });

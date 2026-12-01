@@ -20,11 +20,27 @@ abstract class rtbNotification {
 	 */
 	public $event;
 
+	/** Producer evidence, separate from table_event rendering. */
+	public $trigger_event;
+
 	/**
 	 * Target of the notification (who/what will receive it)
 	 * @since 0.0.1
 	 */
 	public $target;
+
+	/**
+	 * The ID of the associated notification table element, if any
+	 * @since 2.7.0
+	 */
+	public $notification_id;
+
+	/**
+	 * Manual message
+	 * @var string
+	 * @since 2.7.23
+	 */
+	public $manual_message;
 
 	/**
 	 * Define the notification essentials
@@ -33,6 +49,7 @@ abstract class rtbNotification {
 	public function __construct( $event, $target ) {
 
 		$this->event = $event;
+		$this->trigger_event = 'table_event' === $event ? null : $event;
 		$this->target = $target;
 
 	}
@@ -45,6 +62,25 @@ abstract class rtbNotification {
 	 */
 	public function set_booking( $booking ) {
 		$this->booking = $booking;
+	}
+
+	/**
+	 * Set the value for a specific property
+	 *
+	 * @var string $property
+	 * @var mixed $value
+	 * @since 2.6.9
+	 */
+	public function set( $property, $value ) {
+		$this->$property = $value;
+	}
+
+	/** Last-hop gate also protects directly invoked saved/SMS notifications. */
+	public function is_runtime_authorized() {
+		if ( is_a( $this, 'rtbNotificationSMS' ) && ! rtbPaidFeatures::can( 'reminders' ) ) { return false; }
+		if ( 'table_event' === $this->event && ! rtbPaidFeatures::can( 'advanced' ) ) { return false; }
+		$trigger = $this->trigger_event ?: $this->event;
+		return ! in_array( $trigger, array( 'reminder', 'late_user', 'post_reservation_follow_up_user', 'booking_reminder', 'late_for_booking', 'post_booking_follow_up' ), true ) || rtbPaidFeatures::can( 'reminders' );
 	}
 
 	/**
@@ -77,20 +113,47 @@ abstract class rtbNotification {
 	 * @since 0.0.1
 	 */
 	public function process_template( $message ) {
+		global $rtb_controller;
+
+		if ( empty( $this->booking ) ) { return; }
+
+		$booking_page_id = $rtb_controller->settings->get_setting( 'booking-page' );
+		$booking_page_url = get_permalink( $booking_page_id );
+
+		$cancellation_url = add_query_arg(
+			array(
+				'action' => 'cancel',
+				'booking_id' => $this->booking->ID,
+				'booking_email' => $this->booking->email,
+				'booking_code' => $this->booking->cancellation_code
+			),
+			$booking_page_url
+		);
 
 		$template_tags = array(
-			'{user_email}'		=> $this->booking->email,
-			'{user_name}'		=> $this->booking->name,
-			'{party}'			=> $this->booking->party,
-			'{date}'			=> $this->booking->format_date( $this->booking->date ),
-			'{phone}'			=> $this->booking->phone,
-			'{message}'			=> $this->booking->message,
-			'{bookings_link}'	=> '<a href="' . admin_url( 'admin.php?page=rtb-bookings&status=pending' ) . '">' . __( 'View pending bookings', 'restaurant-reservations' ) . '</a>',
-			'{confirm_link}'	=> '<a href="' . admin_url( 'admin.php?page=rtb-bookings&rtb-quicklink=confirm&booking=' . esc_attr( $this->booking->ID ) ) . '">' . __( 'Confirm this booking', 'restaurant-reservations' ) . '</a>',
-			'{close_link}'		=> '<a href="' . admin_url( 'admin.php?page=rtb-bookings&rtb-quicklink=close&booking=' . esc_attr( $this->booking->ID ) ) . '">' . __( 'Reject this booking', 'restaurant-reservations' ) . '</a>',
-			'{site_name}'		=> get_bloginfo( 'name' ),
-			'{site_link}'		=> '<a href="' . home_url( '/' ) . '">' . get_bloginfo( 'name' ) . '</a>',
-			'{current_time}'	=> date_i18n( get_option( 'date_format' ), current_time( 'timestamp' ) ) . ' ' . date_i18n( get_option( 'time_format' ), current_time( 'timestamp' ) ),
+			'{booking_id}'			=> $this->booking->ID,
+			'{user_email}'			=> esc_html( $this->booking->email ),
+			'{user_name}'			=> esc_html( $this->booking->name ),
+			'{party}'				=> $this->booking->party,
+			'{table}'				=> implode(',', $this->booking->table ), 
+			'{date}'				=> $this->booking->format_date( $this->booking->date ),
+			'{phone}'				=> esc_html( $this->booking->phone ),
+			'{message}'				=> esc_html( $this->booking->message ),
+			'{cancellation_code}'	=> esc_html( $this->booking->cancellation_code ),
+			'{booking_url}'			=> $booking_page_url,
+			'{cancellation_url}'	=> $cancellation_url,
+			'{bookings_link_url}'	=> admin_url( 'admin.php?page=rtb-bookings&status=pending' ),
+			'{confirm_link_url}'	=> admin_url( 'admin.php?page=rtb-bookings&rtb-quicklink=confirm&booking=' . esc_attr( $this->booking->ID ) ),
+			'{close_link_url}'		=> admin_url( 'admin.php?page=rtb-bookings&rtb-quicklink=close&booking=' . esc_attr( $this->booking->ID ) ),
+			'{site_link_url}'		=> home_url( '/' ),
+			'{booking_page_link}'	=> '<a href="' . esc_attr( $booking_page_url ) . '">' . esc_html( __( 'booking page' ) ) . '</a>',
+			'{bookings_link}'		=> '<a href="' . admin_url( 'admin.php?page=rtb-bookings&status=pending' ) . '">' . esc_html( $rtb_controller->settings->get_setting( 'label-bookings-link-tag'  ) ) . '</a>',
+			'{cancel_link}'			=> '<a href="' . esc_attr( $cancellation_url ) . '">' . esc_html( $rtb_controller->settings->get_setting( 'label-cancel-link-tag'  ) ) . '</a>',
+			'{confirm_link}'		=> '<a href="' . admin_url( 'admin.php?page=rtb-bookings&rtb-quicklink=confirm&booking=' . esc_attr( $this->booking->ID ) ) . '">' . esc_html( $rtb_controller->settings->get_setting( 'label-confirm-link-tag'  ) ) . '</a>',
+			'{close_link}'			=> '<a href="' . admin_url( 'admin.php?page=rtb-bookings&rtb-quicklink=close&booking=' . esc_attr( $this->booking->ID ) ) . '">' . esc_html( $rtb_controller->settings->get_setting( 'label-close-link-tag'  ) ) . '</a>',
+			'{site_name}'			=> get_bloginfo( 'name' ),
+			'{site_link}'			=> '<a href="' . home_url( '/' ) . '">' . get_bloginfo( 'name' ) . '</a>',
+			'{current_time}'		=> date_i18n( get_option( 'date_format' ), current_time( 'timestamp' ) ) . ' ' . date_i18n( get_option( 'time_format' ), current_time( 'timestamp' ) ),
 		);
 
 		$template_tags = apply_filters( 'rtb_notification_template_tags', $template_tags, $this );

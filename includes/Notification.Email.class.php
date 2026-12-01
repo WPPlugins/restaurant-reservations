@@ -1,5 +1,6 @@
 <?php
 if ( !defined( 'ABSPATH' ) ) exit;
+require_once __DIR__ . '/SenderAddress.class.php';
 
 if ( !class_exists( 'rtbNotificationEmail' ) ) {
 /**
@@ -50,6 +51,12 @@ class rtbNotificationEmail extends rtbNotification {
 	public $headers;
 
 	/**
+	 * Inidividual booking related to this notification, if applicable
+	 * @since 0.0.1
+	 */
+	public $booking;
+
+	/**
 	 * Prepare and validate notification data
 	 *
 	 * @return boolean if the data is valid and ready for transport
@@ -62,7 +69,7 @@ class rtbNotificationEmail extends rtbNotification {
 		$this->set_subject();
 		$this->set_headers();
 		$this->set_message();
-
+		
 		// Return false if we're missing any of the required information
 		if ( 	empty( $this->to_email) ||
 				empty( $this->from_email) ||
@@ -81,12 +88,18 @@ class rtbNotificationEmail extends rtbNotification {
 	 * @since 0.0.1
 	 */
 	public function set_to_email() {
+		global $rtb_controller;
 
-		if ( $this->target == 'user' ) {
+		if ( ! empty( $this->to_email ) ) { 
+
+			$to_email = $this->to_email;
+		}
+		elseif ( $this->target == 'user' ) {
+			
 			$to_email = empty( $this->booking->email ) ? null : $this->booking->email;
-
-		} else {
-			global $rtb_controller;
+		} 
+		else {
+			
 			$to_email = $rtb_controller->settings->get_setting( 'admin-email-address' );
 		}
 
@@ -99,13 +112,20 @@ class rtbNotificationEmail extends rtbNotification {
 	 * @since 0.0.1
 	 */
 	public function set_from_email() {
-
 		global $rtb_controller;
 
-		if ( $this->target == 'user' ) {
+		if ( ! empty( $this->from_email ) and ! empty( $this->from_name ) ) {
+
+			$from_email = $this->from_email;
+			$from_name = $this->from_name;
+		}
+		elseif ( $this->target == 'user' ) {
+
 			$from_email = $rtb_controller->settings->get_setting( 'reply-to-address' );
 			$from_name = $rtb_controller->settings->get_setting( 'reply-to-name' );
-		} else {
+		} 
+		else {
+
 			$from_email = $this->booking->email;
 			$from_name = $this->booking->name;
 		}
@@ -130,11 +150,24 @@ class rtbNotificationEmail extends rtbNotification {
 				$subject = $rtb_controller->settings->get_setting( 'subject-booking-user' );
 			}
 
-		} elseif ( $this->event == 'pending_to_confirmed' ) {
+		} elseif ( $this->event == 'rtb_confirmed_booking' ) {
+			$subject = $rtb_controller->settings->get_setting( 'subject-booking-confirmed-admin' );
+
+		}elseif ( $this->event == 'pending_to_confirmed' ) {
 			$subject = $rtb_controller->settings->get_setting( 'subject-confirmed-user' );
 
 		} elseif ( $this->event == 'pending_to_closed' ) {
 			$subject = $rtb_controller->settings->get_setting( 'subject-rejected-user' );
+
+		} elseif ( $this->event == 'booking_cancelled' ) {
+			if ( $this->target == 'admin' ) {
+				$subject = $rtb_controller->settings->get_setting( 'subject-booking-cancelled-admin' );
+			} elseif ( $this->target == 'user' ) {
+				$subject = $rtb_controller->settings->get_setting( 'subject-booking-cancelled-user' );
+			}
+
+		} elseif ( $this->event == 'post_reservation_follow_up_user' ) {
+			$subject = $rtb_controller->settings->get_setting( 'subject-post-reservation-follow-up-user' );
 
 		} elseif ( $this->event == 'late_user' ) {
 			$subject = $rtb_controller->settings->get_setting( 'subject-late-user' );
@@ -159,10 +192,22 @@ class rtbNotificationEmail extends rtbNotification {
 
 		global $rtb_controller;
 
-		$fromEmail = apply_filters( 'rtb_notification_email_header_from_email', $rtb_controller->settings->get_setting( 'from-email-address' ) );
+		$from_email = rtbSenderAddress::safe_effective( apply_filters( 'rtb_notification_email_header_from_email', $rtb_controller->settings->get_setting( 'from-email-address' ) ) );
+		$reply_address = rtbSenderAddress::safe_effective( $this->from_email );
+		if ( '' === $from_email || '' === $reply_address ) { $this->headers = ''; return; }
 
-		$headers = "From: " . stripslashes_deep( html_entity_decode( $rtb_controller->settings->get_setting( 'reply-to-name' ), ENT_COMPAT, 'UTF-8' ) ) . " <" . $fromEmail . ">\r\n";
-		$headers .= "Reply-To: =?utf-8?Q?" . quoted_printable_encode( $this->from_name ) . "?= <" . $this->from_email . ">\r\n";
+		$reply_to_name = $this->get_utf_encoded_string( rtbSenderAddress::header_name( $rtb_controller->settings->get_setting( 'reply-to-name' ) ) );
+
+		$headers = "From: " . ( ( $reply_to_name != $rtb_controller->settings->get_setting( 'reply-to-name' ) ) ? "=?UTF-8?Q?" : "" ) .
+			$reply_to_name . 
+			( ( $reply_to_name != $rtb_controller->settings->get_setting( 'reply-to-name' ) ) ? "?=" : "" ) . " <" . $from_email . ">\r\n";
+
+		$from_name = $this->get_utf_encoded_string( rtbSenderAddress::header_name( $this->from_name ) );
+
+		$headers .= "Reply-To: " . ( ( $from_name != $this->from_name ) ? "=?UTF-8?Q?" : "" ) . 
+			$from_name . 
+			( ( $from_name != $this->from_name ) ? "?=" : "" ) . " <" . $reply_address . ">\r\n";
+		
 		$headers .= "Content-Type: text/html; charset=utf-8\r\n";
 
 		$this->headers = apply_filters( 'rtb_notification_email_headers', $headers, $this );
@@ -175,13 +220,16 @@ class rtbNotificationEmail extends rtbNotification {
 	 */
 	public function set_message() {
 
-		$settings = get_option( 'rtb-settings' );
-
 		if ( $this->event == 'new_submission' ) {
 			if ( $this->target == 'user' ) {
 				$template = $this->get_template( 'template-booking-user' );
 			} elseif ( $this->target == 'admin' ) {
 				$template = $this->get_template( 'template-booking-admin' );
+			}
+
+		} elseif ( $this->event == 'rtb_confirmed_booking' ) { 
+			if ( $this->target == 'admin' ) {
+				$template = $this->get_template( 'template-booking-confirmed-admin' );
 			}
 
 		} elseif ( $this->event == 'pending_to_confirmed' ) {
@@ -192,6 +240,18 @@ class rtbNotificationEmail extends rtbNotification {
 		} elseif ( $this->event == 'pending_to_closed' ) {
 			if ( $this->target == 'user' ) {
 				$template = $this->get_template( 'template-rejected-user' );
+			}
+
+		} elseif ( $this->event == 'booking_cancelled' ) {
+			if ( $this->target == 'user' ) {
+				$template = $this->get_template( 'template-booking-cancelled-user' );
+			} elseif ( $this->target == 'admin' ) {
+				$template = $this->get_template( 'template-booking-cancelled-admin' );
+			}
+
+		} elseif ( $this->event == 'post_reservation_follow_up_user' ) {
+			if ( $this->target == 'user' ) {
+				$template = $this->get_template( 'template-post-reservation-follow-up-user' );
 			}
 
 		} elseif ( $this->event == 'late_user' ) {
@@ -211,7 +271,10 @@ class rtbNotificationEmail extends rtbNotification {
 
 		$template = apply_filters( 'rtb_notification_email_template', $template, $this );
 
-		if ( empty( $template ) ) {
+		if ( ! empty( $this->manual_message ) ) {
+			$this->message = $this->manual_message;
+		}
+		elseif ( empty( $template ) ) {
 			$this->message = '';
 		} else {
 			$this->message = wpautop( $this->process_template( $template ) );
@@ -226,9 +289,10 @@ class rtbNotificationEmail extends rtbNotification {
 	public function process_subject_template( $subject ) {
 
 		$template_tags = array(
-			'{user_name}'		=> $this->booking->name,
-			'{party}'			=> $this->booking->party,
-			'{date}'			=> $this->booking->format_date( $this->booking->date )
+			'{site_name}'		=> get_bloginfo( 'name' ),
+			'{user_name}'		=> ! empty( $this->booking->name ) ? $this->booking->name : '',
+			'{party}'			=> ! empty( $this->booking->party ) ? $this->booking->party : '',
+			'{date}'			=> ! empty( $this->booking->date ) ? $this->booking->format_date( $this->booking->date ) : '',
 		);
 
 		$template_tags = apply_filters( 'rtb_notification_email_subject_template_tags', $template_tags, $this );
@@ -242,7 +306,32 @@ class rtbNotificationEmail extends rtbNotification {
 	 * @since 0.0.1
 	 */
 	public function send_notification() {
+		if ( ! $this->is_runtime_authorized() ) { return false; }
 		return wp_mail( $this->to_email, $this->subject, $this->message, $this->headers, apply_filters( 'rtb_notification_email_attachments', array(), $this ) );
+	}
+
+	/**
+	 * Clear the to_email address, in case the notification is reused
+	 * @since 2.6.17
+	 */
+	public function clear_to_email() {
+
+		$this->to_email = '';
+	}
+
+	/**
+	 * Returns an encoded string, using quoted_printable_encode
+	 * @since 2.7.0
+	 */
+	public function get_utf_encoded_string( $string ) {
+
+		return quoted_printable_encode( 
+			html_entity_decode( 
+				$string, 
+				ENT_QUOTES, 
+				'UTF-8' 
+			) 
+		);
 	}
 }
 } // endif;

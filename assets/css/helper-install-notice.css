@@ -1,0 +1,63 @@
+.rtb-clear {
+  clear: both;
+}
+
+.rtb-helper-install-notice {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  clear: both;
+  padding-right: 40px;
+}
+
+.rtb-helper-install-notice-img {
+  flex: 0 0 96px;
+  padding: 8px 0;
+}
+
+.rtb-helper-install-notice-img img {
+  display: block;
+  width: 96px;
+  height: 96px;
+}
+
+.rtb-helper-install-notice-txt {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 0;
+}
+
+.rtb-helper-install-notice .rtb-clear {
+  display: none;
+}
+
+/* NEW PLUGIN NOTICE */
+
+.ait-aiaa-new-plugin-notice {
+  display: flex;
+  align-items: center;
+  min-height: 88px;
+  border-left-color: #5511f8;
+}
+.rtb-new-plugin-notice-img {
+  width: 64px;
+  height: 64px;
+  margin-right: 16px;
+}
+.rtb-new-plugin-notice-img img {
+  width: 64px;
+  height: 64px;
+}
+.rtb-new-plugin-notice-txt p {
+  margin: 2px 0;
+  padding: 0;
+}
+.rtb-new-plugin-notice-txt a {
+  color: #5511f8;
+  font-weight: bold;
+  text-decoration: none;
+}
+.rtb-new-plugin-notice-txt a:hover {
+  color: #7e56dc;
+  text-decoration: underline;
+}

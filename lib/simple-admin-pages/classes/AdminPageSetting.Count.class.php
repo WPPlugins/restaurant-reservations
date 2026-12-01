@@ -24,7 +24,7 @@
  * @package Simple Admin Pages
  */
 
-class sapAdminPageSettingCount_2_2_0 extends sapAdminPageSetting_2_2_0 {
+class sapAdminPageSettingCount_2_7_4_rtb extends sapAdminPageSetting_2_7_4_rtb {
 
 	public $sanitize_callback = 'sanitize_text_field';
 
@@ -33,10 +33,10 @@ class sapAdminPageSettingCount_2_2_0 extends sapAdminPageSetting_2_2_0 {
 	 * @since 2.0
 	 */
 	public $scripts = array(
-		'sap-infinite-table' => array(
+		'sap-count' => array(
 			'path'			=> 'js/count.js',
 			'dependencies'	=> array( 'jquery' ),
-			'version'		=> '2.2.0',
+			'version'		=> SAP_VERSION,
 			'footer'		=> true,
 		),
 	);
@@ -67,39 +67,45 @@ class sapAdminPageSettingCount_2_2_0 extends sapAdminPageSetting_2_2_0 {
 
 		$this->value = $this->value ? $this->value : $this->default;
 
-		$count = substr( $this->value, 0, strpos( $this->value, '_' ) );
-		$unit = substr( $this->value, strpos( $this->value, '_' ) + 1 );
-
+		$count = strpos( strval( $this->value ), '_' ) !== false ? substr( $this->value, 0, strpos( $this->value, '_' ) ) : $this->value; 
+		$unit = strpos( strval( $this->value ), '_' ) !== false ? substr( $this->value, strpos( $this->value, '_' ) + 1 ) : '';
+		
 		?>
 
-			<fieldset>
-				<input id='<?php echo $this->id; ?>' type='hidden' name='<?php echo $this->get_input_name(); ?>' value='<?php echo $this->value; ?>' />
-				<select id="<?php echo $this->id; ?>_count" <?php echo ( $this->disabled ? 'disabled' : ''); ?> class='sap-count-count' data-id='<?php echo $this->id; ?>'>
+			<fieldset <?php $this->print_conditional_data(); ?> <?php $this->print_setting_type_data(); ?>>
+				<input id='<?php echo esc_attr( $this->id ); ?>' type='hidden' name='<?php echo esc_attr( $this->get_input_name() ); ?>' value='<?php echo esc_attr( $this->value ); ?>' />
+				<select id="<?php echo esc_attr( $this->id ); ?>_count" <?php echo ( $this->disabled ? 'disabled' : ''); ?> class='sap-count-count' data-id='<?php echo esc_attr( $this->id ); ?>'>
 
 					<?php if ( $this->blank_option === true ) : ?>
 						<option></option>
 					<?php endif; ?>
 
 					<?php for ( $i = $this->min_value; $i <= $this->max_value; $i = $i + $this->increment ) : ?>
-						<option value="<?php echo $i; ?>"<?php if( $count == $i ) : ?> selected="selected"<?php endif; ?>><?php echo $i; ?></option>
+						<option value="<?php echo esc_attr( $i ); ?>"<?php if( $count == $i ) : ?> selected="selected"<?php endif; ?>><?php echo esc_html( $i ); ?></option>
 					<?php endfor; ?>
 
 				</select>
 
 				<?php if ( ! empty($this->units) ) { ?>
-					<select id="<?php echo $this->id; ?>_unit" <?php echo ( $this->disabled ? 'disabled' : ''); ?> class='sap-count-unit' data-id='<?php echo $this->id; ?>'>
 
-						<?php if ( $this->blank_option === true ) : ?>
-							<option></option>
-						<?php endif; ?>
+					<?php if ( sizeof( $this->units ) == 1 ) { ?>
+						<input type='hidden' id='<?php echo esc_attr( $this->id ); ?>_unit' data-id='<?php echo esc_attr( $this->id ); ?>' /><span><?php echo esc_html( reset( $this->units ) ); ?></span>
+					<?php } else { ?>
+						<select id='<?php echo esc_attr( $this->id ); ?>_unit' <?php echo ( $this->disabled ? 'disabled' : ''); ?> class='sap-count-unit' data-id='<?php echo esc_attr( $this->id ); ?>'>
+	
+							<?php if ( $this->blank_option === true ) : ?>
+								<option></option>
+							<?php endif; ?>
+	
+							<?php foreach ( $this->units as $id => $title  ) : ?>
+								<option value='<?php echo esc_attr( $id ); ?>' <?php if( $unit == $id ) : ?> selected="selected"<?php endif; ?>><?php echo esc_html( $title ); ?></option>
+							<?php endforeach; ?>
+	
+						</select>
+					<?php } ?>
 
-						<?php foreach ( $this->units as $id => $title  ) : ?>
-							<option value="<?php echo esc_attr( $id ); ?>"<?php if( $unit == $id ) : ?> selected="selected"<?php endif; ?>><?php echo esc_html( $title ); ?></option>
-						<?php endforeach; ?>
-
-					</select>
 				<?php } ?>
-				<?php $this->display_disabled(); ?>		
+				<?php $this->display_disabled(); ?>
 			</fieldset>
 
 		<?php

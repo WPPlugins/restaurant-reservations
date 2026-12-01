@@ -39,7 +39,7 @@ Here's an example of how you can use this library to create an admin page.
 	require_once( 'path/to/simple-admin-pages/simple-admin-pages.php' );
 	$sap = sap_initialize_library(
 		array(
-			'version'		=> '2.2.0', // Version of the library
+			'version'		=> '2.4.0', // Version of the library
 			'lib_url'		=> PLUGIN_URL . '/lib/simple-admin-pages/', // URL path to sap library
 		)
 	);
@@ -128,7 +128,7 @@ The lib_url is used to print stylesheets or scripts attached to the library.
 require_once( 'path/to/simple-admin-pages/simple-admin-pages.php' );
 $sap = sap_initialize_library(
 	$args = array(
-		'version'		=> '2.2.0', // Version of the library
+		'version'		=> '2.4.0', // Version of the library
 		'lib_url'		=> PLUGIN_URL . '/lib/simple-admin-pages/', // URL path to sap library
 	)
 );
@@ -369,10 +369,13 @@ $all_page_settings[ $my_setting_id ];
 
 ## Changelog
 
-- 2.2.0 - 2019-03-18
-	- Updating version number to not conflict with Business Profile plugin
+- 2.7.4 - 2026-05-15
+	- Updates and deprecated notice fixes for WordPress 7.0.
 
-- 2.1.2 - 2019-03-18
+- 2.4.0 - 2020-12-04
+	- Updating to make this a more global library that can be used by multiple plugins.
+
+- 2.3.0 - 2019-03-18
 	- Update pickadate.js to 3.6.1 to fix regression in Chromium
 		https://github.com/amsul/pickadate.js/issues/1138
 

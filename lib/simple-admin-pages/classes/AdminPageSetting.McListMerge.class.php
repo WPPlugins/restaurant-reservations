@@ -14,7 +14,26 @@
  *
  */
 
-class mcfrtbAdminPageSettingMcListMerge_2_2_0 {
+class mcfrtbAdminPageSettingMcListMerge_2_7_4_rtb {
+
+	// Page defaults
+	public $id; // used in form fields and database to track and store setting
+	public $page; // id of the menu/submenu page this setting is attached to
+	public $tab; //  id of the tab (if any) for this setting
+	public $title; // setting label
+	public $description; // optional description of the setting
+	public $value; // value of the setting, if a value exists
+	public $disabled = false; // whether a setting should be disabled
+	public $placeholder; // optional placeholder for the API key field 
+	public $string_loading; // string to display while loading the list options
+	public $conditional_on; // optional setting that this one is dependent on to diplay (ex. payment enabled for payment settings)
+	public $conditional_on_value; // the required value of the dependent setting, if enabled
+	public $conditional_display = true; // whether this setting should be displayed based on its conditional settings
+	public $setting_type; // optional setting type, only displays for selected type
+	public $setting_type_value; // the value for the type of setting that should be displayed
+
+	// For saving any args used internally
+	public $args = array();
 	
 	/**
 	 * Scripts and styles to load for this component
@@ -44,7 +63,7 @@ class mcfrtbAdminPageSettingMcListMerge_2_2_0 {
 			$this->set_error();
 		}
 	}
-
+	
 	/**
 	 * Parse the arguments passed in the construction and assign them to
 	 * internal variables. This function will be overwritten for most subclasses
@@ -153,16 +172,20 @@ class mcfrtbAdminPageSettingMcListMerge_2_2_0 {
 
 		?>
 
-			<span class="mcfrtb-list-select"></span>
+		<fieldset <?php $this->print_conditional_data(); ?> <?php $this->print_setting_type_data(); ?>>
 
-			<span class="mcfrtb_loading">
+			<span class="mcf-list-select"></span>
+
+			<span class="mcf-sap_loading">
 				<span class="spinner"></span>
-				<span><?php echo $this->string_loading; ?></span>
+				<span><?php echo esc_html( $this->string_loading ); ?></span>
 			</span>
 
 			<?php $this->display_description(); ?>
 
-			<div id="mcfrtb-merge-controls" data-input-name="<?php echo $this->get_input_name(); ?>"></div>
+			<div id="mcfrtb-merge-controls" data-input-name="<?php echo esc_attr( $this->get_input_name() ); ?>"></div>
+
+		</fieldset>
 
 		<?php
 	}
@@ -174,9 +197,109 @@ class mcfrtbAdminPageSettingMcListMerge_2_2_0 {
 
 		if ( !empty( $this->description ) ) : ?>
 		
-			<p class="description"><?php echo $this->description; ?></p>
+			<p class="description"><?php echo wp_kses_post( $this->description ); ?></p>
 			
 		<?php endif;
+	}
+
+	/**
+	 * Determines whether this setting should be displayed, based on its
+	 * conditional conditions, if any.
+	 *
+	 * @since 2.6
+	 */
+	public function set_conditional_display() {
+
+		if ( empty( $this->conditional_on ) ) { return; }
+
+		$option_group_value = get_option( $this->page );
+
+		$option_group_value[ $this->conditional_on ] = isset( $option_group_value[ $this->conditional_on ] ) ? $option_group_value[ $this->conditional_on ] : false;
+
+		if ( is_array( $option_group_value[ $this->conditional_on ] ) ) {
+
+			$this->conditional_display = in_array( $this->conditional_on_value, $option_group_value[ $this->conditional_on ] );
+		}
+
+		$this->conditional_display = $this->conditional_on_value == $option_group_value[ $this->conditional_on ] ? true : false;
+
+		if ( $this->conditional_display ) { return; }
+
+		if ( ! empty( $this->args['class'] ) ) {
+
+			$this->args['class'] .= ' sap-hidden';
+		}
+		else {
+
+			$this->args['class'] = 'sap-hidden';
+		}
+	}
+
+	/**
+	 * Prints conditional data tags within the input element if necessary
+	 *
+	 * @since 2.6
+	 */
+	public function print_conditional_data() {
+
+		if ( empty( $this->conditional_on ) ) { return; }
+
+		echo 'data-conditional_on="' . esc_attr( $this->conditional_on ) . '"';
+		echo 'data-conditional_on_value="' . esc_attr( $this->conditional_on_value ) . '"';
+	}
+
+	/**
+	 * Determines whether this setting should be displayed, based on its
+	 * setting type, if any.
+	 *
+	 * @since 2.6.21.rtb
+	 */
+	public function set_setting_type_display() {
+
+		$selected_setting_type = isset( $_GET['setting_type'] ) ? $_GET['setting_type'] : '';
+		$selected_setting_type_value = isset( $_GET['setting_type_value'] ) ? $_GET['setting_type_value'] : '';
+
+		$setting_types = is_array( $this->setting_type ) ? $this->setting_type : ( isset( $this->setting_type ) ? explode( ',', $this->setting_type ) : array() );
+		$setting_type_values = is_array( $this->setting_type_value ) ? $this->setting_type_value : ( isset( $this->setting_type_value ) ? explode( ',', $this->setting_type_value ) : array() );
+
+		if ( empty( $selected_setting_type ) and empty( $this->setting_type ) ) { return; }
+		elseif ( empty( $selected_setting_type ) ) {
+
+			foreach ( $setting_type_values as $value ) {
+
+				if ( ! empty( $value ) ) {
+	
+					$this->args['class'] = ! empty( $this->args['class'] ) ? $this->args['class'] . ' sap-hidden' : 'sap-hidden';
+				}
+			}
+		}
+		elseif ( empty( $this->setting_type ) ) {
+
+			$this->args['class'] = ! empty( $this->args['class'] ) ? $this->args['class'] . ' sap-hidden' : 'sap-hidden';
+		}
+		else {
+
+			foreach ( $setting_types as $index => $setting_type ) {
+
+				if ( $selected_setting_type != $setting_type or empty( $setting_type_values[ $index ] ) or $selected_setting_type_value != $setting_type_values[ $index ] ) {
+	
+					$this->args['class'] = ! empty( $this->args['class'] ) ? $this->args['class'] . ' sap-hidden' : 'sap-hidden';
+				}
+			}
+		}
+	}
+
+	/**
+	 * Prints setting type data tags within the input element if necessary
+	 *
+	 * @since 2.6.21.rtb
+	 */
+	public function print_setting_type_data() {
+
+		if ( empty( $this->setting_type ) ) { return; }
+
+		echo 'data-setting_type="' . esc_attr( is_array( $this->setting_type ) ? implode( ',', $this->setting_type ) : $this->setting_type ) . '"';
+		echo 'data-setting_type_value="' . esc_attr( is_array( $this->setting_type_value ) ? implode( ',', $this->setting_type_value ) : $this->setting_type_value ) . '"';
 	}
 
 	/**

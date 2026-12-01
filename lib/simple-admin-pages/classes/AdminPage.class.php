@@ -7,7 +7,7 @@
  * @package Simple Admin Pages
  */
 
-class sapAdminPage_2_2_0 {
+class sapAdminPage_2_7_4_rtb {
 
 	public $title;
 	public $menu_title;
@@ -28,6 +28,22 @@ class sapAdminPage_2_2_0 {
 
 		// Parse the values passed
 		$this->parse_args( $args );
+	}
+
+	/**
+	 * Implement magic __set to avoid PHP 8.2 dynamic property deprecation
+	 */
+	public function __set( $name, $value ) {
+
+		$this->$name = $value;
+	}
+
+	/**
+	 * Implement magic __set to avoid PHP 8.2 dynamic property deprecation
+	 */
+	public function __get( $name ) {
+
+		return $this->$name;
 	}
 
 	/**
@@ -115,7 +131,7 @@ class sapAdminPage_2_2_0 {
 		}
 
 		// Get the current page/tab so we only update those settings
-		parse_str( $_POST['_wp_http_referer'], $referrer );
+		parse_str( sanitize_url( wp_unslash( $_POST['_wp_http_referer'] ) ), $referrer );
 		$current_page = $this->get_current_page( $referrer );
 
 		// Use a new empty value so only values for settings that were added are
@@ -124,7 +140,9 @@ class sapAdminPage_2_2_0 {
 
 		foreach ( $this->sections as $section ) {
 			foreach ( $section->settings as $setting ) {
-				if ( $setting->tab == $current_page ) {
+				// Disabled controls are read-only, not empty submitted values.
+				// This also rejects forged edits to locked licensed settings.
+				if ( $setting->tab == $current_page && empty( $setting->disabled ) ) {
 					$setting_value = isset( $value[$setting->id] ) ? $value[$setting->id] : '';
 					$new_value[$setting->id] = $setting->sanitize_callback_wrapper( $setting_value );
 				}
@@ -150,7 +168,7 @@ class sapAdminPage_2_2_0 {
 	public function get_current_page( $request ) {
 
 		if ( !empty( $request['tab'] ) ) {
-			return $request['tab'];
+			return sanitize_text_field( $request['tab'] );
 		} elseif ( !empty( $this->default_tab ) ) {
 			return $this->default_tab;
 		} else {
@@ -170,43 +188,77 @@ class sapAdminPage_2_2_0 {
 		}
 
 		if ( !current_user_can( $this->capability ) ) {
-			wp_die( __('You do not have sufficient permissions to access this page.') );
+			wp_die( esc_html__('You do not have sufficient permissions to access this page.', 'simple-admin-pages') );
 		}
 
 		$current_page = $this->get_current_page( $_GET );
 
+		// Fetch and Order sections/tabs
+		$tab_list = []; $non_tab_list = []; $bottom = 1000;
+		foreach( $this->sections as $section ) {
+			if ( isset( $section->is_tab ) && $section->is_tab === true ) {
+				if( property_exists( $section, 'rank' ) ) {
+					// array start from 0, rank start from 1
+					$tab_list[ $section->rank - 1 ][] = $section;
+				}
+				else {
+					$tab_list[$bottom][] = $section;
+				}
+			} else {
+				$non_tab_list[] = $section;
+			}
+		}
+
+		$this->sections = [];
+		ksort($tab_list);
+		foreach ($tab_list as $rank => $sub_list) {
+			$this->sections = array_merge( $this->sections, $sub_list );
+		}
+		$this->sections = array_merge( $this->sections, $non_tab_list );
+
 		?>
 
-			<div class="wrap">
+			<div class="wrap sap-settings-page">
 
 				<?php $this->display_page_title(); ?>
 
 				<?php if ( isset( $this->default_tab ) ) : ?>
-				<h2 class="nav-tab-wrapper">
-				<?php
-				foreach( $this->sections as $section ) {
+				<div class="sap-settings-menu-and-video-button">
+					<h2 class="nav-tab-wrapper">
+					<?php
+					foreach( $this->sections as $section ) {
 
-					if ( isset( $section->is_tab ) && $section->is_tab === true ) {
+						if ( isset( $section->is_tab ) && $section->is_tab === true ) {
 
-						$tab_url = add_query_arg(
-							array(
-								'settings-updated' => false,
-								'tab' => $section->id
-							)
-						);
+							$tab_url = add_query_arg(
+								array(
+									'settings-updated' => false,
+									'setting_type'	=> false,
+									'setting_type_value'	=> false,
+									'tab' => $section->id
+								)
+							);
 
-						$active = $current_page == $section->id ? ' nav-tab-active' : '';
-						echo '<a href="' . esc_url( $tab_url ) . '" title="' . esc_attr( $section->title ) . '" class="nav-tab' . $active . '">';
-							echo esc_html( $section->title );
-						echo '</a>';
+							if( isset( $section->show_submit_button ) && $current_page == $section->id ) {
+								$this->show_button = $section->show_submit_button;
+							}
+
+							$active = $current_page == $section->id ? ' nav-tab-active' : '';
+							echo '<a href="' . esc_url( $tab_url ) . '" title="' . esc_attr( $section->title ) . '" class="nav-tab' . esc_attr( $active ) . '">';
+								echo '<span class="dashicons dashicons-' . esc_attr( $section->icon ) . '"></span>';
+								echo esc_html( $section->title );
+							echo '</a>';
+						}
 					}
-				}
-				?>
-				</h2>
+					?>
+					</h2>
+				</div>	
 				<?php endif; ?>
 
-				<form method="post" action="options.php">
+				<form method="post" action="options.php" class="sap-parent-form">
 					<?php settings_fields( $this->id ); ?>
+					<?php $this->maybe_print_settings_type_toggle( $current_page ); ?>
+					<?php $this->maybe_print_tutorial_div( $current_page ); ?>
 					<?php do_settings_sections( $current_page ); ?>
 					<?php if ( $this->show_button ) { submit_button(); } ?>
 				 </form>
@@ -225,8 +277,100 @@ class sapAdminPage_2_2_0 {
 			return;
 		}
 		?>
-			<h1><?php echo $this->title; ?></h1>
+			<h1><?php echo esc_html( $this->title ); ?></h1>
 		<?php
 	}
 
+	/**
+	 * Output the YouTube settings tutorial video
+	 * @since 2.6.9
+	 */
+	public function maybe_print_tutorial_div( $current_page ) {
+
+		foreach ( $this->sections as $section ) {
+
+			if ( $current_page == $section->id and ! empty( $section->tutorial_yt_id ) ) { ?>
+
+				<div class='sap-tutorial-div sap-hidden'>
+
+					<iframe width="560" height="315" src="https://www.youtube.com/embed/<?php echo esc_attr( $section->tutorial_yt_id ); ?>" frameborder="0" allow="autoplay; clipboard-write; encrypted-media; gyroscope;" allowfullscreen></iframe>
+
+				</div>
+
+				<?php
+
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Output the settings toggle, used to switch the type of settings displayed
+	 * @since 2.6.21.rtb
+	 */
+	public function maybe_print_settings_type_toggle( $current_page ) {
+
+		$setting_type = isset( $_GET['setting_type'] ) ? $_GET['setting_type'] : '';
+		$setting_type_value = isset( $_GET['setting_type_value'] ) ? $_GET['setting_type_value'] : '';
+
+		foreach ( $this->sections as $section ) {
+
+			if ( $current_page == $section->id and ! empty( $section->settings_type_toggle_options ) ) { ?>
+
+				<div class='sap-settings-type-toggle-div <?php echo ( ! isset( $_GET['setting_type'] ) ? 'sap-hidden' : '' ); ?>'>
+
+					<?php foreach ( $section->settings_type_toggle_options as $option_title => $option_values ) { ?>
+
+						<div class='sap-settings-type-toggle-option'>
+
+							<span class='sap-settings-type-toggle-option-title'>
+								<?php echo esc_html( ucwords( str_replace( '_', ' ', $option_title ) ) ); ?>
+							</span>
+
+							<select name='<?php echo esc_attr( $option_title ); ?>' <?php echo ( ( $setting_type and $setting_type != $option_title ) ? 'disabled' : '' ); ?>>
+
+								<?php 
+
+									$option_group = '';
+
+									foreach ( $option_values as $option ) { 
+
+										if ( ! empty( $option['group'] ) and $option['group'] != $option_group ) {
+
+											if ( ! empty( $option_group ) ) { echo '</optgroup>'; }
+
+											$option_group = $option['group'];
+
+											echo '<optgroup label=\'' . esc_attr( $option_group ) . '\'>';
+										}
+
+										$selected = ( $setting_type and $setting_type == $option_title and $setting_type_value and $setting_type_value == $option['value'] ) ? 'selected' : '';
+									?>
+									
+										<option value='<?php echo esc_attr( $option['value'] ); ?>' <?php echo $selected; ?>>
+											<?php echo esc_html( $option['label'] ); ?>
+										</option>
+
+								<?php } ?>
+
+								<?php if ( ! empty( $option_group ) ) { echo '</optgroup>'; } ?>
+
+							</select>
+
+						</div>
+
+					<?php } ?>
+
+				</div>
+
+				<?php
+
+				return true;
+			}
+		}
+
+		return false;
+	}
 }

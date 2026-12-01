@@ -1,5 +1,6 @@
 <?php
 if ( !defined( 'ABSPATH' ) ) exit;
+require_once __DIR__ . '/PaymentAttempt.class.php';
 
 if ( !class_exists( 'rtbBooking' ) ) {
 /**
@@ -23,6 +24,88 @@ class rtbBooking {
 	 */
 	public $request_inserted = false;
 
+	/**
+	 * Raw input, clone of $_POST
+	 * @var array
+	 * @since 2.3.0
+	 */
+	public $raw_input = array();
+
+	/**
+	 * Whether or not this request was initiated from the admin area
+	 * @since 2.6.17
+	 */
+	public $by_admin = false;
+
+	/**
+	 * Holds all validation errors found during booking request validation
+	 * @since 2.7.0
+	 */
+	public $validation_errors = array();
+
+	// The requested booking date ('Y/m/d' format)
+	public $request_date;
+
+	// The requested booking date ('h:i A' format)
+	public $request_time;
+
+	// from  WP post
+	public $post;
+	public $ID;
+	public $name;
+	public $date;
+	public $message;
+	public $post_status;
+	public $filter;
+
+	// location
+	public $location;
+	public $location_slug;
+
+	// timeslot
+	public $timeslot;
+
+	// post meta
+	public $party;
+	public $email;
+	public $phone;
+	public $date_submission;
+	public $logs;
+	public $ip;
+	public $consent_acquired;
+	public $confirmed_user;
+	public $deposit;
+	public $table;
+	public $payment_failure_message;
+	public $receipt_id;
+	public $payment_currency = '';
+	public $mc_optin;
+	public $mc_optin_submitted = false;
+	public $cancellation_code;
+	public $staff_walk_in = false;
+
+	// notifications
+	public $reminder_sent;
+	public $late_arrival_sent;
+	public $post_reservation_follow_up_sent;
+	public $reservation_notifications;
+	public $notification_diagnostics;
+
+	// custom fields
+	public $custom_fields;
+
+	// payments
+	public $stripe_payment_intent_id;
+	public $stripe_payment_hold_status;
+	public $payment_gateway;
+
+	// The user ID (or rule code, if negative) that confirmed a particular booking
+	public $temp_confirmed_user;
+
+	// Disable sending notifications for a particular booking if false
+	// Is this used by the notification class?
+	public $send_notifications;
+
 	public function __construct() {}
 
 	/**
@@ -37,7 +120,7 @@ class rtbBooking {
 			$post = get_post( $post );
 		}
 
-		if ( get_class( $post ) == 'WP_Post' && $post->post_type == RTB_BOOKING_POST_TYPE ) {
+		if ( is_object( $post ) && get_class( $post ) == 'WP_Post' && $post->post_type == RTB_BOOKING_POST_TYPE ) {
 			$this->load_wp_post( $post );
 			return true;
 		} else {
@@ -53,7 +136,6 @@ class rtbBooking {
 	 * @since 0.0.1
 	 */
 	public function load_wp_post( $post ) {
-
 		// Store post for access to other data if needed by extensions
 		$this->post = $post;
 
@@ -73,6 +155,7 @@ class rtbBooking {
 	 * @since 0.0.1
 	 */
 	public function load_post_metadata() {
+		global $rtb_controller;
 
 		$meta_defaults = array(
 			'party' => '',
@@ -82,7 +165,18 @@ class rtbBooking {
 			'logs' => array(),
 			'ip' => '',
 			'consent_acquired' => '',
+			'confirmed_user' => 0,
+			'deposit' => '0',
+			'table' => array(),
+			'payment_failure_message' => '',
+			'receipt_id' => '',
 			'reminder_sent' => false,
+			'late_arrival_sent' => false,
+			'post_reservation_follow_up_sent' => false,
+			'reservation_notifications'	=> array(),
+			'notification_diagnostics' => array(),
+			'mc_optin' => false,
+			'cancellation_code' => ''
 		);
 
 		$meta_defaults = apply_filters( 'rtb_booking_metadata_defaults', $meta_defaults );
@@ -100,6 +194,25 @@ class rtbBooking {
 		$this->logs = $meta['logs'];
 		$this->ip = $meta['ip'];
 		$this->consent_acquired = $meta['consent_acquired'];
+		$this->confirmed_user = $meta['confirmed_user'];
+		$this->deposit = $meta['deposit'];
+		$this->table = $meta['table'];
+		$this->payment_failure_message = $meta['payment_failure_message'];
+		$this->receipt_id = $meta['receipt_id'];
+		$this->cancellation_code = $meta['cancellation_code'];
+		$this->staff_walk_in = ! empty( $meta['staff_walk_in'] );
+
+		$this->reminder_sent = $meta['reminder_sent'];
+		$this->late_arrival_sent = $meta['late_arrival_sent'];
+		$this->post_reservation_follow_up_sent = $meta['post_reservation_follow_up_sent'];
+
+		$this->reservation_notifications = $meta['reservation_notifications'];
+		// Separate history is fetched only for the selected Details panel.
+		$this->notification_diagnostics = $meta['notification_diagnostics'];
+
+		// Did they opt out?
+		// Historical consent is shared booking data, even without the integration.
+		$this->mc_optin = $meta['mc_optin'];
 	}
 
 	/**
@@ -112,7 +225,7 @@ class rtbBooking {
 
 		// Split $date to $request_date and $request_time
 		if ( empty( $this->request_date ) || empty( $this->request_time ) ) {
-			$date = new DateTime( $this->date );
+			$date = new DateTime( $this->date, wp_timezone() );
 			$this->request_date = $date->format( 'Y/m/d' );
 			$this->request_time = $date->format( 'h:i A' );
 		}
@@ -133,9 +246,74 @@ class rtbBooking {
 	 * @since 1.7.1
 	 */
 	public function format_timestamp( $timestamp ) {
-		$time = date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $timestamp );
-		return $time;
+		$timestamp = $timestamp instanceof DateTime ? $timestamp->format('U') : $timestamp;
+		$time = DateTime::createFromFormat( 'U', $timestamp ); 
+		$time->setTimezone( wp_timezone() );
+		
+		return $time->format( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ) );
 	}
+
+	/**
+	 * Calculates the deposit required for a reservation, if any
+	 *
+	 * @since 2.1.0
+	 */
+	public function calculate_deposit() {
+		global $rtb_controller;
+
+		// table-based deposits
+		if ( $rtb_controller->settings->get_setting( 'rtb-deposit-type' ) == 'table' ) { 
+
+			// if invalid table, no deposit applied
+			if ( empty( $this->table ) or ! is_array( $this->table ) ) { $deposit = 0; }
+			
+			// get all tables and select the deposits for any selected
+			else {
+
+				$location_slug = $this->get_location_slug();
+
+				$tables = json_decode( html_entity_decode( $rtb_controller->settings->get_setting( 'rtb-tables', $location_slug ) ) );
+				$tables = is_array( $tables ) ? $tables : array();
+
+				$deposit = 0;
+
+				foreach ( $tables as $table ) {
+
+					if ( in_array( $table->number, $this->table ) ) { $deposit += $table->table_deposit; }
+				}
+			}
+		}
+		// other deposit types
+		else {
+
+			$deposit = $rtb_controller->settings->get_setting( 'rtb-deposit-amount' );
+	
+			if ( $rtb_controller->settings->get_setting( 'rtb-deposit-applicable' ) == 'size_based' ) {
+	
+				$deposit =  $this->party < $rtb_controller->settings->get_setting( 'rtb-deposit-min-party-size' ) ? 0 : $deposit; 
+			}
+	
+			if ( $rtb_controller->settings->get_setting( 'rtb-deposit-applicable' ) == 'time_based' ) {
+	
+				$deposit =  empty( $this->is_time_based_deposit_applicable() ) ? 0 : $deposit; 
+			}
+	
+			if ( $rtb_controller->settings->get_setting( 'rtb-deposit-type' ) == 'guest' ) { $deposit = $deposit * $this->party; }
+		}
+
+		return apply_filters( 'rtb_booking_deposit_amount', $deposit, $this );
+	}
+
+	/**
+	 * Flags a request as being initiated from the admin area
+	 * 
+	 * @since 2.6.17
+	 */
+	public function set_admin_request() {
+
+		$this->by_admin = true;
+	}
+
 
 	/**
 	 * Insert a new booking submission into the database
@@ -160,15 +338,53 @@ class rtbBooking {
 			$action = 'update';
 		}
 
-		$this->validate_submission();
+		$original = null;
+		$original_revision = '';
+		if ( 'update' === $action ) {
+			$original = new rtbBooking();
+			if ( ! $original->load_post( (int) $this->ID ) ) { return false; }
+			$original_revision = rtbBookingAdmission::revision( $original );
+		}
+		$this->validate_submission($action);
 		if ( $this->is_valid_submission() === false ) {
 			return false;
 		}
 
-		if ( $this->insert_post_data() === false ) {
+		$scopes = array( rtbBookingAdmission::scope( $this->date, $this->location ) );
+		if ( $original ) { $scopes[] = rtbBookingAdmission::scope( $original->date, $original->location ); }
+		$lock = rtbBookingAdmission::acquire( $scopes );
+		if ( false === $lock ) {
+			$this->validation_errors[] = array(
+				'field' => 'time',
+				'message' => esc_html__( 'Another booking is being completed for this time. Please confirm availability and try again.', 'restaurant-reservations' ),
+			);
 			return false;
-		} else {
+		}
+
+		try {
+			if ( $original ) {
+				$reloaded = new rtbBooking();
+				if ( ! $reloaded->load_post( (int) $this->ID ) || ! hash_equals( $original_revision, rtbBookingAdmission::revision( $reloaded ) ) ) {
+					$this->validation_errors[] = array( 'field' => 'time', 'message' => esc_html__( 'This booking changed. Reload it and try again.', 'restaurant-reservations' ) );
+					return false;
+				}
+			}
+			if ( ! $this->passes_locked_admission_check() ) {
+				return false;
+			}
+			if ( $this->by_admin && get_current_user_id() ) {
+				global $rtb_controller;
+				$override = ! empty( $rtb_controller->settings->get_setting( 'rtb-admin-ignore-maximums' ) );
+				$this->add_log( 'staff', 'Booking saved', sprintf( 'User %d; action %s; availability override %s', get_current_user_id(), $action, $override ? 'yes' : 'no' ) );
+			}
+
+			if ( $this->insert_post_data( $lock ) === false ) {
+				return false;
+			}
+
 			$this->request_inserted = true;
+		} finally {
+			rtbBookingAdmission::release( $lock );
 		}
 
 		do_action( 'rtb_' . $action . '_booking', $this );
@@ -176,54 +392,127 @@ class rtbBooking {
 		return true;
 	}
 
+	private function passes_locked_admission_check() {
+		global $rtb_controller;
+		if ( ! rtbBookingAdmission::consumes( $this->post_status ) ) { return true; }
+
+		$ignore_maximums = $this->by_admin && ! empty( $rtb_controller->settings->get_setting( 'rtb-admin-ignore-maximums' ) );
+		if ( ! $ignore_maximums && ! $this->is_under_max_reservations() ) {
+			$this->validation_errors[] = array( 'field' => 'time', 'message' => esc_html( $rtb_controller->settings->get_setting( 'label-maximum-reservations-reached' ) ) );
+			return false;
+		}
+
+		if ( ! $ignore_maximums && ! $this->is_under_max_seats() ) {
+			$this->validation_errors[] = array( 'field' => 'time', 'message' => esc_html( $rtb_controller->settings->get_setting( 'label-maximum-seats-reached' ) ) );
+			return false;
+		}
+
+		if ( ! empty( $this->table ) && ! $this->is_valid_table() ) {
+			$this->validation_errors[] = array( 'field' => 'table', 'message' => esc_html( $rtb_controller->settings->get_setting( 'label-select-valid-table-for-booking' ) ) );
+			return false;
+		}
+
+		if ( $this->is_duplicate_booking() ) {
+			$this->validation_errors[] = array( 'field' => 'date', 'message' => esc_html( $rtb_controller->settings->get_setting( 'label-booking-info-exactly-matches' ) ) );
+			return false;
+		}
+
+		return true;
+	}
+
 	/**
 	 * Validate submission data. Expects to find data in $_POST.
+	 *
+	 * ************************** NOTE **************************
+	 * This function also create and assign all the required member variable with 
+	 * the acurate values which will be insreted in the DB. One special member, 
+	 * raw_input of type array holds the exact copy of $_POST
+	 * 
+	 * Example:
+	 * class a {
+	 *     public function a() {
+	 *         $this->name = 'John Doe';
+	 *     }
+	 *     public function b() {
+	 *         echo $this->name;
+	 *     }
+	 * }
+	 * 
+	 * $a = new a();
+	 * 
+	 * var_dump($a);
+	 * object(a)#1 (0) {
+	 * }
+	 * 
+	 * $a->a();
+	 * 
+	 * var_dump($a);
+	 * object(a)#1 (1) {
+	 *     ["name"]=>
+	 *     string(8) "John Doe"
+	 * }
+	 * 
+	 * $a->b();
+	 * John Doe
+	 * 
 	 * @since 0.0.1
 	 */
-	public function validate_submission() {
+	public function validate_submission($action = null) {
 
 		global $rtb_controller;
 
 		$this->validation_errors = array();
+		/**
+		 * Raw, unprocessed value so that it can be used to preselect the form 
+		 * field values, eg. table and pass the value with the request. This way, 
+		 * hooked code doesn't have to check $_POST or $_GET for the data and can 
+		 * access everything posted from aw_input.
+		 * 
+		 * Its name implies the requirement of sanitization explicitly
+		 */
+		$this->raw_input =& $_POST;
+		$this->staff_walk_in = $this->by_admin && current_user_can( 'manage_bookings' ) && ! empty( $_POST['rtb-walk-in'] );
+
+		do_action( 'rtb_pre_validate_booking_submission', $this );
 
 		// Date
-		$date = empty( $_POST['rtb-date'] ) ? false : stripslashes_deep( $_POST['rtb-date'] );
+		$date = empty( $_POST['rtb-date'] ) ? false : sanitize_text_field( $_POST['rtb-date'] );
 		if ( $date === false ) {
 			$this->validation_errors[] = array(
 				'field'		=> 'date',
 				'error_msg'	=> 'Booking request missing date',
-				'message'	=> __( 'Please enter the date you would like to book.', 'restaurant-reservations' ),
+				'message'	=> esc_html( $rtb_controller->settings->get_setting( 'label-enter-date-to-book' ) ),
 			);
 
 		} else {
 			try {
-				$date = new DateTime( stripslashes_deep( $_POST['rtb-date'] ) );
+				$date = new DateTime( sanitize_text_field( $_POST['rtb-date'] ), wp_timezone() );
 			} catch ( Exception $e ) {
 				$this->validation_errors[] = array(
 					'field'		=> 'date',
 					'error_msg'	=> $e->getMessage(),
-					'message'	=> __( 'The date you entered is not valid. Please select from one of the dates in the calendar.', 'restaurant-reservations' ),
+					'message'	=> esc_html( $rtb_controller->settings->get_setting( 'label-date-entered-not-valid' ) ),
 				);
 			}
 		}
 
 		// Time
-		$time = empty( $_POST['rtb-time'] ) ? false : stripslashes_deep( $_POST['rtb-time'] );
+		$time = empty( $_POST['rtb-time'] ) ? false : sanitize_text_field( $_POST['rtb-time'] );
 		if ( $time === false ) {
 			$this->validation_errors[] = array(
 				'field'		=> 'time',
 				'error_msg'	=> 'Booking request missing time',
-				'message'	=> __( 'Please enter the time you would like to book.', 'restaurant-reservations' ),
+				'message'	=> esc_html( $rtb_controller->settings->get_setting( 'label-enter-time-to-book' ) ),
 			);
 
 		} else {
 			try {
-				$time = new DateTime( stripslashes_deep( $_POST['rtb-time'] ) );
+				$time = new DateTime( sanitize_text_field( $_POST['rtb-time'] ), wp_timezone() );
 			} catch ( Exception $e ) {
 				$this->validation_errors[] = array(
 					'field'		=> 'time',
 					'error_msg'	=> $e->getMessage(),
-					'message'	=> __( 'The time you entered is not valid. Please select from one of the times provided.', 'restaurant-reservations' ),
+					'message'	=> esc_html( $rtb_controller->settings->get_setting( 'label-time-entered-not-valid' ) ),
 				);
 			}
 		}
@@ -231,51 +520,55 @@ class rtbBooking {
 		// Check against valid open dates/times
 		if ( is_object( $time ) && is_object( $date ) ) {
 
-			$request = new DateTime( $date->format( 'Y-m-d' ) . ' ' . $time->format( 'H:i:s' ) );
+			$request = new DateTime( $date->format( 'Y-m-d' ) . ' ' . $time->format( 'H:i:s' ), wp_timezone() );
+			$this->date_submission = new DateTime( 'now', wp_timezone() );
+			$location_slug = $this->get_location_slug();
 
 			// Exempt Bookings Managers from the early and late bookings restrictions
 			if ( !current_user_can( 'manage_bookings' ) ) {
 
-				$early_bookings = $rtb_controller->settings->get_setting( 'early-bookings' );
-				if ( !empty( $early_bookings ) ) {
-					$early_bookings_seconds = $early_bookings * 24 * 60 * 60; // Advanced bookings allowance in seconds
-					if ( $request->format( 'U' ) > ( current_time( 'timestamp' ) + $early_bookings_seconds ) ) {
+				$early_bookings = $rtb_controller->settings->get_setting( 'early-bookings', $location_slug );
+				if ( !empty( $early_bookings ) && is_numeric( $early_bookings ) ) {
+					$upper_bound = ( new DateTime( 'now', wp_timezone() ) )->setTime( 23, 59 );
+					$upper_bound->add( new DateInterval( "P{$early_bookings}D" ) );
+
+					if ( $request > $upper_bound ) {
 						$this->validation_errors[] = array(
 							'field'		=> 'time',
 							'error_msg'	=> 'Booking request too far in the future',
-							'message'	=> sprintf( __( 'Sorry, bookings can not be made more than %s days in advance.', 'restaurant-reservations' ), $early_bookings ),
+							'message'	=> sprintf( esc_html( $rtb_controller->settings->get_setting( 'label-bookings-cannot-be-made-more-than-days-in-advance' ) ), $early_bookings ),
 						);
 					}
 				}
 
-				$late_bookings = $rtb_controller->settings->get_setting( 'late-bookings' );
+				$late_bookings = $rtb_controller->settings->get_setting( 'late-bookings', $location_slug );
 				if ( empty( $late_bookings ) ) {
-					if ( $request->format( 'U' ) < current_time( 'timestamp' ) ) {
+					if ( $request->format( 'U' ) < $this->date_submission->format( 'U' ) ) {
 						$this->validation_errors[] = array(
 							'field'		=> 'time',
 							'error_msg'	=> 'Booking request in the past',
-							'message'	=> __( 'Sorry, bookings can not be made in the past.', 'restaurant-reservations' ),
+							'message'	=> esc_html( $rtb_controller->settings->get_setting( 'label-bookings-cannot-be-made-in-past' ) ),
 						);
 					}
 
 				} elseif ( $late_bookings === 'same_day' ) {
-					if ( $request->format( 'Y-m-d' ) == current_time( 'Y-m-d' ) ) {
+					if ( $request->format( 'Y-m-d' ) == $this->date_submission->format( 'Y-m-d' ) ) {
 						$this->validation_errors[] = array(
 							'field'		=> 'time',
 							'error_msg'	=> 'Booking request made on same day',
-							'message'	=> __( 'Sorry, bookings can not be made for the same day.', 'restaurant-reservations' ),
+							'message'	=> esc_html( $rtb_controller->settings->get_setting( 'label-bookings-cannot-be-made-same-day' ) ),
 						);
 					}
 
-				} else {
+				} elseif( is_numeric( $late_bookings ) ) {
 					$late_bookings_seconds = $late_bookings * 60; // Late bookings allowance in seconds
-					if ( $request->format( 'U' ) < ( current_time( 'timestamp' ) + $late_bookings_seconds ) ) {
+					if ( $request->format( 'U' ) < ( $this->date_submission->format( 'U' ) + $late_bookings_seconds ) ) {
 						if ( $late_bookings >= 1440 ) {
-							$late_bookings_message = sprintf( __( 'Sorry, bookings must be made more than %s days in advance.', 'restaurant-reservations' ), $late_bookings / 1440 );
+							$late_bookings_message = sprintf( esc_html( $rtb_controller->settings->get_setting( 'label-bookings-must-be-made-more-than-days-in-advance' ) ), $late_bookings / 1440 );
 						} elseif ( $late_bookings >= 60 ) {
-							$late_bookings_message = sprintf( __( 'Sorry, bookings must be made more than %s hours in advance.', 'restaurant-reservations' ), $late_bookings / 60 );
+							$late_bookings_message = sprintf( esc_html( $rtb_controller->settings->get_setting( 'label-bookings-must-be-made-more-than-hours-in-advance' ) ), $late_bookings / 60 );
 						} else {
-							$late_bookings_message = sprintf( __( 'Sorry, bookings must be made more than %s minutes in advance.', 'restaurant-reservations' ), $late_bookings );
+							$late_bookings_message = sprintf( esc_html( $rtb_controller->settings->get_setting( 'label-bookings-must-be-made-more-than-minutes-in-advance' ) ), $late_bookings );
 						}
 						$this->validation_errors[] = array(
 							'field'		=> 'time',
@@ -287,26 +580,87 @@ class rtbBooking {
 			}
 
 			// Check against scheduling exception rules
-			$exceptions = $rtb_controller->settings->get_setting( 'schedule-closed' );
-			if ( empty( $this->validation_errors ) && !empty( $exceptions ) && !current_user_can( 'manage_bookings' ) ) {
+			$ignore_schedule = $this->by_admin && current_user_can( 'manage_bookings' ) && ! empty( $rtb_controller->settings->get_setting( 'admin-ignore-schedule' ) );
+			$exception_rules = $rtb_controller->settings->get_setting( 'schedule-closed', $location_slug );
+			$exception_is_active = false;
+			if (
+				empty( $this->validation_errors )
+				&& !empty( $exception_rules )
+				&& ! $ignore_schedule
+			) {
+
+				/**
+				 * We are checking the booking againt exceptions which consists blacklist and whitelist rules
+				 * - Any rule without time is a blacklist entry
+				 * - Any rule with time is a modified white entry
+				 * Thus consider the request as legit by default and terminate the loop when we hit first 
+				 * blacklisted rule which applies to the request
+				 *
+				 * $exception_is_active This prevent validation againt normal open rules
+				 * $datetime_is_valid This is to throw error as soon as we encounter a blacklisted exception
+				 */
 				$exception_is_active = false;
-				$datetime_is_valid = false;
-				foreach( $exceptions as $exception ) {
-					$excp_date = new DateTime( $exception['date'] );
-					if ( $excp_date->format( 'Y-m-d' ) == $request->format( 'Y-m-d' ) ) {
+				$datetime_is_valid = true;
+
+				foreach( $exception_rules as $excp_rule ) {
+
+					if( array_key_exists( 'date_range', $excp_rule ) )
+					{
+						$start = ! empty( $excp_rule['date_range']['start'] )
+							? new DateTime( $excp_rule['date_range']['start'], wp_timezone() )
+							: new DateTime( 'now', wp_timezone() );
+						$start->setTime(0, 0);
+
+						$end = !empty( $excp_rule['date_range']['end'] )
+							? new DateTime( $excp_rule['date_range']['end'], wp_timezone() )
+							: ( new DateTime( 'now', wp_timezone() ) )->add( new DateInterval( 'P10Y' ) );
+						$end->setTime(23, 59, 59);
+
+						if( $start <= $request && $request <= $end ) {
+							$excp_rule_obj = clone $request;
+						}
+						else {
+							// Set anything to void this rule for following check
+							$excp_rule_obj = clone $request;
+							$excp_rule_obj->add( new DateInterval( 'P1Y' ) );
+						}
+					}
+					else {
+						$excp_rule_obj = ( new DateTime( $excp_rule['date'], wp_timezone() ) )->setTime(0, 0, 2);
+					}
+
+					if ( $excp_rule_obj->format( 'Y-m-d' ) == $request->format( 'Y-m-d' ) ) {
+						// This rule applies so far, thus consider this request under exception
+						// whielist or blacklist, yet to be determined
 						$exception_is_active = true;
 
 						// Closed all day
-						if ( empty( $exception['time'] ) ) {
-							continue;
+						// Request denied, falls under blacklist, terminate loop
+						if ( empty( $excp_rule['time'] ) ) {
+							$datetime_is_valid = false;
+							break;
 						}
 
-						$excp_start_time = empty( $exception['time']['start'] ) ? $request : new DateTime( $exception['date'] . ' ' . $exception['time']['start'] );
-						$excp_end_time = empty( $exception['time']['end'] ) ? $request : new DateTime( $exception['date'] . ' ' . $exception['time']['end'] );
+						$excp_start_time = empty( $excp_rule['time']['start'] )
+							? $request
+							: new DateTime( $excp_rule_obj->format( 'Y-m-d' ) . ' ' . $excp_rule['time']['start'], wp_timezone() );
 
-						if ( $request->format( 'U' ) >= $excp_start_time->format( 'U' ) && $request->format( 'U' ) <= $excp_end_time->format( 'U' ) ) {
+						$excp_end_time = empty( $excp_rule['time']['end'] )
+							? $request
+							: new DateTime( $excp_rule_obj->format( 'Y-m-d' ) . ' ' . $excp_rule['time']['end'], wp_timezone() );
+
+						if (
+							$excp_start_time->format( 'U' )
+								<= $request->format( 'U' ) && $request->format( 'U' ) <=
+							$excp_end_time->format( 'U' )
+						) {
+							// If we reach here, means request is under modified whitelist rules
 							$datetime_is_valid = true;
 							break;
+						}
+						else {
+							// else this request falls in blacklisted area based on modified whitelist rules.
+							$datetime_is_valid = false;
 						}
 					}
 				}
@@ -315,14 +669,21 @@ class rtbBooking {
 					$this->validation_errors[] = array(
 						'field'		=> 'date',
 						'error_msg'	=> 'Booking request made on invalid date or time in an exception rule',
-						'message'	=> __( 'Sorry, no bookings are being accepted then.', 'restaurant-reservations' ),
+						'message'	=> esc_html( $rtb_controller->settings->get_setting( 'label-no-bookings-accepted-then' ) ),
 					);
 				}
 			}
 
 			// Check against weekly scheduling rules
-			$rules = $rtb_controller->settings->get_setting( 'schedule-open' );
-			if ( empty( $exception_is_active ) && empty( $this->validation_errors ) && !empty( $rules ) && !current_user_can( 'manage_bookings' ) ) {
+			$rules = $rtb_controller->settings->get_setting( 'schedule-open', $location_slug );
+
+			// Order of conditions in if matters to prevent unnecessary warnings
+			if (
+				empty( $this->validation_errors )
+				&& !empty( $rules )
+				&& ! $ignore_schedule
+				&& !$exception_is_active
+			) {
 				$request_weekday = strtolower( $request->format( 'l' ) );
 				$time_is_valid = null;
 				$day_is_valid = null;
@@ -336,12 +697,12 @@ class rtbBooking {
 							break;
 						}
 
-						$too_early = true;
-						$too_late = true;
+						$too_early = ! empty( $rule['time']['start'] );
+						$too_late = ! empty( $rule['time']['end'] );
 
 						// Too early
 						if ( !empty( $rule['time']['start'] ) ) {
-							$rule_start_time = new DateTime( $request->format( 'Y-m-d' ) . ' ' . $rule['time']['start'] );
+							$rule_start_time = new DateTime( $request->format( 'Y-m-d' ) . ' ' . $rule['time']['start'], wp_timezone() );
 							if ( $rule_start_time->format( 'U' ) <= $request->format( 'U' ) ) {
 								$too_early = false;
 							}
@@ -349,7 +710,7 @@ class rtbBooking {
 
 						// Too late
 						if ( !empty( $rule['time']['end'] ) ) {
-							$rule_end_time = new DateTime( $request->format( 'Y-m-d' ) . ' ' . $rule['time']['end'] );
+							$rule_end_time = new DateTime( $request->format( 'Y-m-d' ) . ' ' . $rule['time']['end'], wp_timezone() );
 							if ( $rule_end_time->format( 'U' ) >= $request->format( 'U' ) ) {
 								$too_late = false;
 							}
@@ -367,13 +728,13 @@ class rtbBooking {
 					$this->validation_errors[] = array(
 						'field'		=> 'date',
 						'error_msg'	=> 'Booking request made on an invalid date',
-						'message'	=> __( 'Sorry, no bookings are being accepted on that date.', 'restaurant-reservations' ),
+						'message'	=> esc_html( $rtb_controller->settings->get_setting( 'label-no-bookings-accepted-on-that-date' ) ),
 					);
 				} elseif ( !$time_is_valid ) {
 					$this->validation_errors[] = array(
 						'field'		=> 'time',
 						'error_msg'	=> 'Booking request made at an invalid time',
-						'message'	=> __( 'Sorry, no bookings are being accepted at that time.', 'restaurant-reservations' ),
+						'message'	=> esc_html( $rtb_controller->settings->get_setting( 'label-no-bookings-accepted-at-that-time' ) ),
 					);
 				}
 			}
@@ -386,16 +747,16 @@ class rtbBooking {
 
 		// Save requested date/time values in case they need to be
 		// printed in the form again
-		$this->request_date = empty( $_POST['rtb-date'] ) ? '' : stripslashes_deep( $_POST['rtb-date'] );
-		$this->request_time = empty( $_POST['rtb-time'] ) ? '' : stripslashes_deep( $_POST['rtb-time'] );
+		$this->request_date = empty( $_POST['rtb-date'] ) ? '' : sanitize_text_field( $_POST['rtb-date'] );
+		$this->request_time = empty( $_POST['rtb-time'] ) ? '' : sanitize_text_field( $_POST['rtb-time'] );
 
 		// Name
-		$this->name = empty( $_POST['rtb-name'] ) ? '' : wp_strip_all_tags( sanitize_text_field( stripslashes_deep( $_POST['rtb-name'] ) ), true ); // @todo should I limit length?
+		$this->name = empty( $_POST['rtb-name'] ) ? '' : preg_replace( "/[^\p{L}\p{N}\p{M}'\-\s]/u", '', $_POST['rtb-name'] );;
 		if ( empty( $this->name ) ) {
 			$this->validation_errors[] = array(
 				'field'			=> 'name',
 				'post_variable'	=> $this->name,
-				'message'	=> __( 'Please enter a name for this booking.', 'restaurant-reservations' ),
+				'message'	=> esc_html( $rtb_controller->settings->get_setting( 'label-enter-name-for-booking' ) ),
 			);
 		}
 
@@ -405,75 +766,126 @@ class rtbBooking {
 			$this->validation_errors[] = array(
 				'field'			=> 'party',
 				'post_variable'	=> $this->party,
-				'message'	=> __( 'Please let us know how many people will be in your party.', 'restaurant-reservations' ),
+				'message'	=> esc_html( $rtb_controller->settings->get_setting( 'label-how-many-people-in-party' ) ),
 			);
 
 		// Check party size
 		} else {
-			$party_size = $rtb_controller->settings->get_setting( 'party-size' );
-			if ( !empty( $party_size ) && $party_size < $this->party ) {
+
+			$party_size = $rtb_controller->settings->get_setting( 'party-size', $this->get_location_slug(), $this->get_timeslot() );
+			if ( ! empty( $party_size ) && $party_size < $this->party ) {
 				$this->validation_errors[] = array(
 					'field'			=> 'party',
 					'post_variable'	=> $this->party,
-					'message'	=> sprintf( __( 'We only accept bookings for parties of up to %d people.', 'restaurant-reservations' ), $party_size ),
+					'message'	=> sprintf( esc_html( $rtb_controller->settings->get_setting( 'label-only-accept-bookings-for-parties-up-to' ) ), $party_size ),
 				);
 			}
-			$party_size_min = $rtb_controller->settings->get_setting( 'party-size-min' );
-			if ( !empty( $party_size_min ) && $party_size_min > $this->party ) {
+			$party_size_min = $rtb_controller->settings->get_setting( 'party-size-min', $this->get_location_slug(), $this->get_timeslot() );
+			if ( ! empty( $party_size_min ) && $party_size_min > $this->party ) {
 				$this->validation_errors[] = array(
 					'field'			=> 'party',
 					'post_variable'	=> $this->party,
-					'message'	=> sprintf( __( 'We only accept bookings for parties of more than %d people.', 'restaurant-reservations' ), $party_size_min ),
+					'message'	=> sprintf( esc_html( $rtb_controller->settings->get_setting( 'label-only-accept-bookings-for-parties-more-than' ) ), $party_size_min ),
 				);
 			}
 		}
 
 		// Email
-		$this->email = empty( $_POST['rtb-email'] ) ? '' : sanitize_text_field( stripslashes_deep( $_POST['rtb-email'] ) ); // @todo email validation? send notification back to form on bad email address.
-		if ( empty( $this->email ) ) {
+		$this->email = empty( $_POST['rtb-email'] ) ? '' : sanitize_email( $_POST['rtb-email'] ); // @todo email validation? send notification back to form on bad email address.
+		if ( empty( $this->email ) && ! $this->staff_walk_in ) {
 			$this->validation_errors[] = array(
 				'field'			=> 'email',
 				'post_variable'	=> $this->email,
-				'message'	=> __( 'Please enter an email address so we can confirm your booking.', 'restaurant-reservations' ),
+				'message'	=> esc_html( $rtb_controller->settings->get_setting( 'label-enter-email-address-to-confirm-booking' ) ),
 			);
-		} elseif ( !is_email( $this->email ) && apply_filters( 'rtb_require_valid_email', true ) ) {
+		} elseif ( ! empty( $this->email ) && ! is_email( $this->email ) && apply_filters( 'rtb_require_valid_email', true ) ) {
 			$this->validation_errors[] = array(
 				'field'			=> 'email',
 				'post_variable'	=> $this->email,
-				'message'	=> __( 'Please enter a valid email address so we can confirm your booking.', 'restaurant-reservations' ),
+				'message'	=> esc_html( $rtb_controller->settings->get_setting( 'label-enter-valid-email-address-to-confirm-booking' ) ),
 			);
 		}
 
 		// Phone
-		$this->phone = empty( $_POST['rtb-phone'] ) ? '' : sanitize_text_field( stripslashes_deep( $_POST['rtb-phone'] ) );
+		$this->phone = empty( $_POST['rtb-phone'] ) ? '' : sanitize_text_field( $_POST['rtb-phone'] );
 		$phone_required = $rtb_controller->settings->get_setting( 'require-phone' );
-		if ( $phone_required && empty( $this->phone ) ) {
+		if ( $phone_required && empty( $this->phone ) && ! $this->staff_walk_in ) {
 			$this->validation_errors[] = array(
 				'field'			=> 'phone',
 				'post_variable'	=> $this->phone,
-				'message'	=> __( 'Please provide a phone number so we can confirm your booking.', 'restaurant-reservations' ),
+				'message'	=> esc_html( $rtb_controller->settings->get_setting( 'label-provide-phone-number-to-confirm-booking' ) ),
 			);
 		}
 
+		// Table
+		$table = empty( $_POST['rtb-table'] ) ? array() : explode( ',', sanitize_text_field( $_POST['rtb-table'] ) );
+		$this->table = is_array( $table ) ? array_map( 'sanitize_text_field', $table ) : array();
+
+		$table_required = $rtb_controller->settings->get_setting( 'require-table' );
+		if ( $table_required && empty( $this->table ) && ! $this->by_admin ) {
+			$this->validation_errors[] = array(
+				'field'			=> 'table',
+				'post_variable'	=> $this->table,
+				'message'	=> esc_html( $rtb_controller->settings->get_setting( 'label-select-table-for-booking' ) ),
+			);
+		}
+
+		// check whether there is a time conflict for a particular table
+		$valid_table = $this->table ? $this->is_valid_table() : true;
+		if ( ! $valid_table ) {
+			$this->validation_errors[] = array(
+				'field'			=> 'table',
+				'post_variable'	=> $this->table,
+				'message'	=> esc_html( $rtb_controller->settings->get_setting( 'label-select-valid-table-for-booking' ) ),
+			);
+		}
+
+		// reCAPTCHA
+		if ( $rtb_controller->settings->get_setting( 'enable-captcha' ) && !is_admin() ) {
+			if ( ! isset($_POST['g-recaptcha-response']) ) {
+				$this->validation_errors[] = array(
+					'field'		=> 'recaptcha',
+					'error_msg'	=> 'No reCAPTCHA code',
+					'message'	=> esc_html( $rtb_controller->settings->get_setting( 'label-fill-out-recaptcha' ) ),
+				);
+			}
+			else {
+				$secret_key = $rtb_controller->settings->get_setting( 'captcha-secret-key' );
+				$captcha = $_POST['g-recaptcha-response'];
+
+				$url = 'https://www.google.com/recaptcha/api/siteverify?secret=' . urlencode($secret_key) .  '&response=' . urlencode($captcha);
+				$json_response = file_get_contents( $url );
+				$response = json_decode( $json_response );
+
+				$reCaptcha_error = false;
+				if(json_last_error() != JSON_ERROR_NONE) {
+					$response = new stdClass();
+					$response->success = false;
+					$reCaptcha_error = true;
+					if(defined('WP_DEBUG') && WP_DEBUG) {
+						error_log('RTB reCAPTCHA error. Raw respose: '.print_r([$json_response], true));
+					}
+				}
+
+				if ( ! $response->success ) {
+					$message = esc_html( $rtb_controller->settings->get_setting( 'label-fill-out-recaptcha-again' ) );
+					if($reCaptcha_error) {
+						$message .= esc_html( $rtb_controller->settings->get_setting( 'label-if-encounter-multiple-recaptcha-errors' ) );
+					}
+					$this->validation_errors[] = array(
+						'field'		=> 'recaptcha',
+						'error_msg'	=> 'Invalid reCAPTCHA code',
+						'message'	=> $message,
+					);
+				}
+			}
+		}
+
 		// Message
-		$this->message = empty( $_POST['rtb-message'] ) ? '' : nl2br( wp_kses_post( stripslashes_deep( $_POST['rtb-message'] ) ) );
+		$this->message = empty( $_POST['rtb-message'] ) ? '' : sanitize_text_field( nl2br( $_POST['rtb-message'] ) );
 
 		// Post Status (define a default post status if none passed)
-		if ( !empty( $_POST['rtb-post-status'] ) && array_key_exists( $_POST['rtb-post-status'], $rtb_controller->cpts->booking_statuses ) ) {
-			$this->post_status = sanitize_text_field( stripslashes_deep( $_POST['rtb-post-status'] ) );
-		} elseif ( $this->party < $rtb_controller->settings->get_setting( 'auto-confirm-max-party-size' ) ) {
-			$this->post_status = 'confirmed';
-		} else {
-			$this->post_status = 'pending';
-		}
-		
-		// Check if the post status should be changed to confirmed, based on the maximum number of reservations and/or seats for auto-confirmation
-		if ( $rtb_controller->settings->get_setting( 'auto-confirm-max-reservations' ) ) {
-			$this->post_status = $this->under_max_confirm_reservations() ? 'confirmed' : $this->post_status;
-		}
-		if ( $rtb_controller->settings->get_setting( 'auto-confirm-max-seats' ) ) {
-			$this->post_status = $this->under_max_confirm_seats() ? 'confirmed' : $this->post_status;
-		} 
+		$this->determine_status();
 
 		// Consent
 		$require_consent = $rtb_controller->settings->get_setting( 'require-consent' );
@@ -488,11 +900,11 @@ class rtbBooking {
 		// Check if any required fields are empty
 		$required_fields = $rtb_controller->settings->get_required_fields();
 		foreach( $required_fields as $slug => $field ) {
-			if ( !$this->field_has_error( $slug ) && $this->is_field_empty( $slug ) ) {
+			if ( !$this->field_has_error( $slug ) && $this->is_field_empty( $slug ) && ! $this->by_admin ) {
 				$this->validation_errors[] = array(
 					'field'			=> $slug,
 					'post_variable'	=> '',
-					'message'	=> __( 'Please complete this field to request a booking.', 'restaurant-reservations' ),
+					'message'	=> esc_html( $rtb_controller->settings->get_setting( 'label-complete-this-field-to-request-booking' ) ),
 				);
 			}
 		}
@@ -504,14 +916,44 @@ class rtbBooking {
 				$this->validation_errors[] = array(
 					'field'			=> 'date',
 					'post_variable'	=> $ip,
-					'message'	=> __( 'Your booking has been rejected. Please call us if you would like to make a booking.', 'restaurant-reservations' ),
+					'message'		=> esc_html( $rtb_controller->settings->get_setting( 'label-booking-has-been-rejected' ) ),
 				);
-			} elseif ( empty( $this->ip ) ) {
+			} elseif ( empty( $this->ip ) and ! $rtb_controller->settings->get_setting( 'disable-ip-capture' ) ) {
 				$this->ip = sanitize_text_field( $ip );
 			}
-		} elseif ( empty( $this->ip ) ) {
+		} elseif ( empty( $this->ip ) and ! $rtb_controller->settings->get_setting( 'disable-ip-capture' ) ) {
 			$this->ip = sanitize_text_field( $_SERVER['REMOTE_ADDR'] );
 		}
+		
+		// Check to make sure that the maximum number of reservations has not already been made
+		if ( ! $this->is_under_max_reservations() && ( ! $this->by_admin || empty( $rtb_controller->settings->get_setting( 'rtb-admin-ignore-maximums' ) ) ) ) {
+			$this->validation_errors[] = array(
+				'field'		=> 'time',
+				'error_msg'	=> 'maximum reservations exceeded',
+				'message'	=> esc_html( $rtb_controller->settings->get_setting( 'label-maximum-reservations-reached' ) ),
+			);
+		}
+
+		// Check to make sure that the maximum number of seats has not already been made
+		if ( ! $this->is_under_max_seats() && ( ! $this->by_admin || empty( $rtb_controller->settings->get_setting( 'rtb-admin-ignore-maximums' ) ) ) ) {
+			$this->validation_errors[] = array(
+				'field'		=> 'time',
+				'error_msg'	=> 'maximum seats exceeded',
+				'message'	=> esc_html( $rtb_controller->settings->get_setting( 'label-maximum-seats-reached' ) ),
+			);
+		}
+
+		// Check if there is a booking already made with the exact same information, to prevent double bookings on refresh
+		if ( ( ! $this->by_admin || $this->by_admin && $action !== 'update' ) && $this->is_duplicate_booking() ) {
+			$this->validation_errors[] = array(
+				'field'		=> 'date',
+				'error_msg'	=> 'duplicate booking',
+				'message'	=> esc_html( $rtb_controller->settings->get_setting( 'label-booking-info-exactly-matches' ) ),
+			);
+		}
+
+		// Create a cancellation code for this booking if it's not set
+		$this->cancellation_code = ! empty( $this->cancellation_code ) ? $this->cancellation_code : rtb_random_string();
 
 		do_action( 'rtb_validate_booking_submission', $this );
 
@@ -556,10 +998,14 @@ class rtbBooking {
 	 */
 	public function is_field_empty( $slug ) {
 
-		$input = isset( $_POST['rtb-' . $slug ] ) ? $_POST['rtb-' . $slug] : '';
+		$field_key = 'rtb-' . $slug;
 
-		if ( ( is_string( $input ) && trim( $input ) == '' ) ||
-			( is_array( $input ) && empty( $input ) ) ) {
+		if (
+			 ! isset( $_POST[ $field_key ] )
+			|| ( is_string( $_POST[ $field_key ] ) && trim( $_POST[ $field_key ] ) == '' )
+			|| ( is_array( $_POST[ $field_key ] ) && empty( $_POST[ $field_key ] ) )
+		)
+		{
 			return true;
 		}
 
@@ -574,6 +1020,7 @@ class rtbBooking {
 	 * @since 1.7
 	 */
 	public function is_valid_ip( $ip = null ) {
+		global $rtb_controller;
 
 		if ( is_null( $ip ) ) {
 			$ip = isset( $this->ip ) ? $this->ip : null;
@@ -582,9 +1029,7 @@ class rtbBooking {
 			}
 		}
 
-		global $rtb_controller;
-
-		$banned_ips = array_filter( explode( "\n", $rtb_controller->settings->get_setting( 'ban-ips' ) ) );
+		$banned_ips = ! empty( $rtb_controller->settings->get_setting( 'ban-ips' ) ) ? array_filter( explode( "\n", $rtb_controller->settings->get_setting( 'ban-ips' ) ) ) : array();
 
 		foreach( $banned_ips as $banned_ip ) {
 			if ( $ip == trim( $banned_ip ) ) {
@@ -613,7 +1058,7 @@ class rtbBooking {
 
 		global $rtb_controller;
 
-		$banned_emails = array_filter( explode( "\n", $rtb_controller->settings->get_setting( 'ban-emails' ) ) );
+		$banned_emails = ! empty( $rtb_controller->settings->get_setting( 'ban-emails' ) ) ? array_filter( explode( "\n", $rtb_controller->settings->get_setting( 'ban-emails' ) ) ) : array();
 
 		foreach( $banned_emails as $banned_email ) {
 			if ( $email == trim( $banned_email ) ) {
@@ -625,6 +1070,335 @@ class rtbBooking {
 	}
 
 	/**
+	 * Check if a table(s) is valid (not already taken during a specific timeslot)
+	 *
+	 * @return bool
+	 * @since 2.1.7
+	 */
+	public function is_valid_table() {
+		global $rtb_controller;
+
+		if ( ! $this->table or ! is_array( $this->table ) ) { return false; }
+
+		$location_id = isset( $this->location ) ? $this->location : 0;
+
+		$exclude_booking_id = ! empty( $this->ID ) ? (int) $this->ID : 0;
+		$availability_context = rtb_get_table_availability_context( $this->date, $location_id, $exclude_booking_id );
+		$valid_tables = rtb_get_valid_tables( $this->date, $location_id, $availability_context, $exclude_booking_id );
+		
+		if ( $this->table != array_intersect( $this->table, $valid_tables ) ) { return false; }
+
+		return rtb_tables_fit_party( $this->table, $this->date, $location_id, $this->party, $availability_context, $exclude_booking_id );
+	}
+
+	/**
+	 * Add a location_name property to the booking, if location property exists
+	 *
+	 * @return bool
+	 * @since 2.5.19
+	 */
+	public function set_location_name() {
+		global $rtb_controller;
+
+		if ( empty( $this->location ) or ! term_exists( $this->location ) ) { 
+
+			$this->location_name = '';
+
+			return false; 
+		}
+
+		$location = get_term( $this->location );
+
+		$this->location_name = $location->name;
+		
+		return $this->location_name;
+	}
+
+	/**
+	 * Check if this booking would put the restaurant over the maximum, if set
+	 *
+	 * @return bool
+	 * @since 2.1.20
+	 */
+	public function is_under_max_reservations() { 
+		global $rtb_controller;
+
+		// Date validation has failed, return true to avoid adding additional errors
+		if ( empty( $this->date ) ) { return true; }
+
+		$max_reservations_enabled = $rtb_controller->settings->get_setting( 'rtb-enable-max-tables', $this->get_location_slug() );
+
+		if ( ! $max_reservations_enabled ) { return true; }
+
+		$max_reservations = (int) $rtb_controller->settings->get_setting( 'rtb-max-tables-count', $this->get_location_slug(), $this->get_timeslot() );
+
+		if ( $max_reservations == 'undefined' or ! $max_reservations ) { return true; }
+
+		$dining_block_seconds = (int) $rtb_controller->settings->get_setting( 'rtb-dining-block-length', $this->get_location_slug(), $this->get_timeslot() ) * 60 - 1; // Take 1 second off, to avoid bookings that start or end exactly at the beginning of a booking block
+
+		$tmp = ( new DateTime( $this->date, wp_timezone() ) )->format( 'U' );
+		$after_time = $tmp - $dining_block_seconds;
+		$before_time = $tmp + $dining_block_seconds;
+
+    	$args = array(
+    	  'posts_per_page' => -1,
+		  'post_status'    => rtbBookingAdmission::consuming_statuses(),
+    	  'date_query'     => array(
+    	    'before' => date( 'c', $before_time ),
+    	    'after'  => date( 'c', $after_time )
+    	  )
+    	);
+
+		if ( ! empty( $this->location ) ) {
+			$args['location'] = (int) $this->location;
+		}
+
+		require_once( RTB_PLUGIN_DIR . '/includes/Query.class.php' );
+		$query = new rtbQuery( $args );
+		$query->prepare_args();
+
+		$tmzn = wp_timezone();
+
+		$times = array();
+		foreach ( $query->get_bookings() as $booking ) {
+
+			if ( isset( $this->ID ) and $booking->ID == $this->ID ) { continue; }
+			
+			$times[] = ( new DateTime( $booking->date, $tmzn ) )->format( 'U' );
+		}
+		
+		sort( $times );
+
+		$current_times = array();
+		foreach ( $times as $time ) {
+			
+			$current_times[] = $time;
+			
+			if ( reset( $current_times ) < ( $time - $dining_block_seconds ) ) { array_shift( $current_times ); }
+
+			// Check if we go above the max confirmation number
+			if ( sizeOf( $current_times ) + 1 > $max_reservations ) { return false; } 
+		}
+
+		return true;
+	}
+
+	/**
+	 * Check if this booking would put the restaurant over the maximum number of people, if set
+	 *
+	 * @return bool
+	 * @since 2.1.20
+	 */
+	public function is_under_max_seats() {
+		global $rtb_controller;
+
+		// Date validation has failed, return true to avoid adding additional errors
+		if ( empty( $this->date ) ) { return true; }
+
+		// Blank party number, can't put it over the maximum
+		if ( empty( $this->party ) ) { return true; }
+
+		$max_reservations_enabled = $rtb_controller->settings->get_setting( 'rtb-enable-max-tables', $this->get_location_slug() );
+
+		if ( ! $max_reservations_enabled ) { return true; }
+
+		$max_seats = (int) $rtb_controller->settings->get_setting( 'rtb-max-people-count', $this->get_location_slug(), $this->get_timeslot() );
+
+		if ( $max_seats == 'undefined' or ! $max_seats ) { return true; }
+		if ( ! rtb_slot_has_capacity( array(), $this->party, 0, $max_seats ) ) { return false; }
+
+		$dining_block_seconds = (int) $rtb_controller->settings->get_setting( 'rtb-dining-block-length', $this->get_location_slug(), $this->get_timeslot() ) * 60 - 1; // Take 1 second off, to avoid bookings that start or end exactly at the beginning of a booking block
+
+		$tmp = ( new DateTime( $this->date, wp_timezone() ) )->format( 'U' );
+		$after_time = $tmp - $dining_block_seconds;
+		$before_time = $tmp + $dining_block_seconds;
+
+		$args = array(
+			'posts_per_page' => -1,
+			'post_status'    => rtbBookingAdmission::consuming_statuses(),
+			'date_query'     => array(
+				'before' => date( 'c', $before_time ),
+				'after'  => date( 'c', $after_time )
+			)
+		);
+
+		if ( ! empty( $this->location ) ) {
+			$args['location'] = (int) $this->location;
+		}
+
+		require_once( RTB_PLUGIN_DIR . '/includes/Query.class.php' );
+		$query = new rtbQuery( $args );
+		
+		$tmzn = wp_timezone();
+		$times = array();
+		foreach ( $query->get_bookings() as $booking ) {
+
+			if ( isset( $this->ID ) and $booking->ID == $this->ID ) { continue; }
+
+			$booking_time = (new DateTime( $booking->date, $tmzn ) )->format( 'U' );
+			if ( isset( $times[$booking_time] ) ) { $times[$booking_time] +=  intval( $booking->party ); }
+			else { $times[$booking_time] = (int) $booking->party; }
+		}
+
+		ksort( $times );
+		
+		$current_seats = array();
+		foreach ( $times as $time  => $seats ) {
+			
+			$current_seats[$time] = $seats;
+
+			reset( $current_seats );
+
+			if ( key ( $current_seats ) < $time - $dining_block_seconds ) { array_shift( $current_seats ); }
+
+			// Check if adding the current party puts us above the max confirmation number
+			if ( ! rtb_slot_has_capacity( array( 'total_guest' => array_sum( $current_seats ) ), $this->party, 0, $max_seats ) ) { return false; }
+		}
+
+		return true;
+
+	}
+
+	/**
+	 * Check if the information in a booking exactly matches another booking
+	 *
+	 * @return bool
+	 * @since 2.1.20
+	 */
+	public function is_duplicate_booking() {
+		global $wpdb, $rtb_controller;
+
+		if( 0 < count($this->validation_errors) ) {
+			/**
+			 * Do not run this check if there is an error already
+			 * There could abe a moment when someminfo could be missing, which is required
+			 * for this qurey to function.
+			 */
+			return null;
+		}
+
+		$valid_status = ['confirmed', 'pending'];
+
+		// This is an intermediate status when payment is pending
+		if ( $rtb_controller->settings->get_setting( 'require-deposit' ) ) {
+			$valid_status = array_merge($valid_status, ['payment_pending']);
+		}
+
+		$args = array_merge(
+			array(
+				RTB_BOOKING_POST_TYPE,
+				$this->date,
+				$this->name
+			),
+			$valid_status
+		);
+
+		$status_placeholder = implode( ',', array_fill( 0, count( $valid_status ), '%s' ) );
+
+		$sql  = "SELECT ID FROM {$wpdb->posts} WHERE post_type=%s AND post_date=%s AND post_title=%s AND post_status IN ({$status_placeholder})";
+
+		if ( isset( $this->ID ) ) {
+			$sql 	.= ' AND ID!=%d';
+			$args[] = $this->ID;
+		}
+
+		$booking_result = $wpdb->get_row( $wpdb->prepare( $sql, $args ) );
+
+		if ( $booking_result ) {
+			$meta = get_post_meta( $booking_result->ID, 'rtb', true );
+			$meta = is_array( $meta ) ? $meta : array();
+			
+			if ( $this->party == $meta['party'] and $this->email == $meta['email'] and $this->phone == $meta['phone'] ) {
+
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+/**
+ * Should we ask for deposit based on required minimum party size?
+ * @param string $value [description]
+ */
+	public function is_size_based_deposit_applicable() {
+		global $rtb_controller;
+
+		if ($this->party < $rtb_controller->settings->get_setting( 'rtb-deposit-min-party-size' ) ) {
+			return false;
+		}
+
+		return true;
+	}
+
+	/**
+	 * Shoudl we ask for deposit or not based on the given schedule?
+	 *
+	 * @since 2.0.0
+	 */
+	public function is_time_based_deposit_applicable() {
+		global $rtb_controller;
+
+		$deposit_applicable = is_array( $rtb_controller->settings->get_setting( 'rtb-deposit-schedule' ) )
+			? $rtb_controller->settings->get_setting( 'rtb-deposit-schedule' )
+			: array();
+
+		// Get any rules which apply to this weekday
+		if ( $deposit_applicable != 'undefined' ) {
+
+			$tmzn = wp_timezone();
+			$date_object = new DateTime( $this->date, $tmzn );
+
+			$time = $date_object->format( 'U' );
+
+			$day_of_week = strtolower( $date_object->format( 'l' ) );
+
+			foreach ( $deposit_applicable as $applicable ) {
+					
+				if ( $applicable['weekdays'] !== 'undefined' ) {
+
+					foreach ( $applicable['weekdays'] as $weekday => $value ) {
+
+						if ( $weekday == $day_of_week ) {
+
+							// applicable all day
+							if ( !isset( $applicable['time'] ) || $applicable['time'] == 'undefined' ) {
+
+								return true;
+							}
+
+							if ( $applicable['time']['start'] !== 'undefined' ) {
+
+								$applicable_start_time = ( new DateTime( $date_object->format( 'Y-m-d' ) . ' ' . $applicable['time']['start'], $tmzn ) )->format( 'U' );
+							}
+							else {
+
+								$applicable_start_time = ( new DateTime( $date_object->format( 'Y-m-d' ), $tmzn ) )->format( 'U' );
+							}
+
+							if ( $applicable['time']['end'] !== 'undefined' ) {
+
+								$applicable_end_time = ( new DateTime( $date_object->format( 'Y-m-d' ) . ' ' . $applicable['time']['end'], $tmzn ) )->format( 'U' );
+							}
+							else {
+								// End of the day
+								$applicable_end_time = ( new DateTime( $date_object->format( 'Y-m-d' ) . ' 23:59:59', $tmzn ) )->format( 'U' );
+							}
+
+							if ( $time > $applicable_start_time and $time < $applicable_end_time ) {
+
+								return true;
+							}
+						}
+					}
+				}
+			}
+		}
+
+		return false;
+	}
+
+	/**
 	 * Check whether the number of reservations occurring at the same time is below the threshold
 	 * where reservations get automatically confirmed
 	 *
@@ -633,42 +1407,43 @@ class rtbBooking {
 	public function under_max_confirm_reservations() {
 		global $rtb_controller;
 
-		$max_reservations_setting = $rtb_controller->settings->get_setting( 'auto-confirm-max-reservations' );
-		$max_reservations = substr( $max_reservations_setting, 0, strpos( $max_reservations_setting, '_' ) );
+		$max_reservations = (int) $rtb_controller->settings->get_setting( 'auto-confirm-max-reservations', $this->get_location_slug(), $this->get_timeslot() );
 
-		if ($max_reservations == 'undefined' or $max_reservations == 0) { return; }
+		if ( $max_reservations == 'undefined' or $max_reservations <= 1 ) { return false; }
 
-		$dining_block_setting = $rtb_controller->settings->get_setting( 'rtb-dining-block-length' );
-		$dining_block = substr( $dining_block_setting, 0, strpos( $dining_block_setting, '_' ) );
-		$dining_block_seconds = ( $dining_block * 60 - 1 ); // Take 1 second off, to avoid bookings that start or end exactly at the beginning of a booking block
+		$dining_block_seconds = (int) $rtb_controller->settings->get_setting( 'rtb-dining-block-length', $this->get_location_slug(), $this->get_timeslot() ) * 60 - 1; // Take 1 second off, to avoid bookings that start or end exactly at the beginning of a booking block
 
-		$after_time = strtotime($this->date) - $dining_block_seconds;
-		$before_time = strtotime($this->date) + $dining_block_seconds;
+		$tmp = (new DateTime( $this->date, wp_timezone() ) )->format( 'U' );
+		$after_time = $tmp - $dining_block_seconds;
+		$before_time = $tmp + $dining_block_seconds;
 
 		$args = array(
-			'post_count' => -1,
-			'date_query' => array(
+			'posts_per_page' => -1,
+      'post_status'    => ['confirmed', 'arrived'],
+			'date_query'     => array(
 				'before' => date( 'c', $before_time ),
-				'after' => date( 'c', $after_time )
+				'after'  => date( 'c', $after_time )
 			)
 		);
 
 		require_once( RTB_PLUGIN_DIR . '/includes/Query.class.php' );
 		$query = new rtbQuery( $args );
+		$query->prepare_args();
 		
+		$tmzn = wp_timezone();
 		$times = array();
 		foreach ( $query->get_bookings() as $booking ) {
-			$times[] = strtotime( $booking->date );
+			$times[] = (new DateTime( $booking->date,  $tmzn ) )->format( "U" );
 		}
-
+		
 		sort( $times );
 
 		$auto_confirm = true;
 		$current_times = array();
 		foreach ( $times as $time ) {
 			$current_times[] = $time;
-
-			if ( reset( $current_times ) < $time - $dining_block_seconds ) { array_shift( $current_times ); }
+			
+			if ( reset( $current_times ) < ($time - $dining_block_seconds) ) { array_shift( $current_times ); }
 
 			// Check if we've reached 1 below the max confirmation number, since adding the current booking will put us at the threshold
 			if ( sizeOf( $current_times ) + 1 >= $max_reservations ) { $auto_confirm = false; break; } 
@@ -686,32 +1461,32 @@ class rtbBooking {
 	public function under_max_confirm_seats() {
 		global $rtb_controller;
 
-		$max_seats_setting = $rtb_controller->settings->get_setting( 'auto-confirm-max-seats' );
-		$max_seats = substr( $max_seats_setting, 0, strpos( $max_seats_setting, '_' ) );
+		$max_seats = (int) $rtb_controller->settings->get_setting( 'auto-confirm-max-seats', $this->get_location_slug(), $this->get_timeslot() );
 
-		if ($max_seats == 'undefined' or $max_seats == 0) { return; }
+		if ( $max_seats == 'undefined' or $max_seats < 2 or $this->party >= $max_seats ) { return false; }
 
-		$dining_block_setting = $rtb_controller->settings->get_setting( 'rtb-dining-block-length' );
-		$dining_block = substr( $dining_block_setting, 0, strpos( $dining_block_setting, '_' ) );
-		$dining_block_seconds = ( $dining_block * 60 - 1 ); // Take 1 second off, to avoid bookings that start or end exactly at the beginning of a booking block
+		$dining_block_seconds = (int) $rtb_controller->settings->get_setting( 'rtb-dining-block-length', $this->get_location_slug(), $this->get_timeslot() ) * 60 - 1; // Take 1 second off, to avoid bookings that start or end exactly at the beginning of a booking block
 
-		$after_time = strtotime($this->date) - $dining_block_seconds;
-		$before_time = strtotime($this->date) + $dining_block_seconds;
+		$tmp = (new DateTime( $this->date, wp_timezone() ) )->format( 'U' );
+		$after_time = $tmp - $dining_block_seconds;
+		$before_time = $tmp + $dining_block_seconds;
 
 		$args = array(
-			'post_count' => -1,
-			'date_query' => array(
+			'posts_per_page' => -1,
+      'post_status'    => ['confirmed', 'arrived'],
+			'date_query'     => array(
 				'before' => date( 'c', $before_time ),
-				'after' => date( 'c', $after_time )
+				'after'  => date( 'c', $after_time )
 			)
 		);
 
 		require_once( RTB_PLUGIN_DIR . '/includes/Query.class.php' );
 		$query = new rtbQuery( $args );
 		
+		$tmzn = wp_timezone();
 		$times = array();
 		foreach ( $query->get_bookings() as $booking ) {
-			$booking_time = strtotime( $booking->date );
+			$booking_time = ( new DateTime( $booking->date, $tmzn ) )->format( 'U' );
 			if ( isset( $times[$booking_time] ) ) { $times[$booking_time] += $booking->party; }
 			else { $times[$booking_time] = $booking->party; }
 		}
@@ -728,10 +1503,94 @@ class rtbBooking {
 			if ( key ( $current_seats ) < $time - $dining_block_seconds ) { array_shift( $current_seats ); }
 
 			// Check if adding the current party puts us at or above the max confirmation number
-			if ( array_sum( $current_seats ) + $this->party >= $max_seats ) { $auto_confirm = false; break; } 
+			if ( array_sum( $current_seats ) + $this->party >= $max_seats ) { $auto_confirm = false; break; }
 		}
 
 		return $auto_confirm;
+	}
+
+	/**
+	 * Determine what status a booking should have
+	 *
+	 * @since 2.1.0
+	 */
+	public function determine_status( $payment_made = false ) {
+		global $rtb_controller;
+
+		if ( $this->by_admin && !empty( $_POST['rtb-post-status'] ) && array_key_exists( $_POST['rtb-post-status'], $rtb_controller->cpts->booking_statuses ) ) {
+			$post_status = sanitize_text_field( $_POST['rtb-post-status'] );
+			if ( $post_status == 'confirmed' ) { $this->temp_confirmed_user = get_current_user_id(); }
+		} elseif ( $this->staff_walk_in && empty( $this->ID ) ) {
+			$post_status = 'arrived';
+		} elseif (
+			(
+				$rtb_controller->settings->get_setting( 'require-deposit' )
+				&& ! $payment_made
+				&& ! $this->is_conditional_deposit_enabled()
+			)
+			||
+			(
+				$rtb_controller->settings->get_setting( 'require-deposit' )
+				&& ! $payment_made
+				&& $this->is_conditional_deposit_enabled()
+				&&
+				(
+					( $this->is_time_based_deposit_enabled() && $this->is_time_based_deposit_applicable() )
+					||
+					( $this->is_size_based_deposit_enabled() && $this->is_size_based_deposit_applicable() )
+				)
+			)
+		) {
+			$post_status = 'payment_pending';
+		} elseif ( $this->party < $rtb_controller->settings->get_setting( 'auto-confirm-max-party-size', $this->get_location_slug(), $this->get_timeslot() ) ) {
+			$post_status = 'confirmed';
+			$this->temp_confirmed_user = -1;
+		} elseif ($rtb_controller->settings->get_setting( 'auto-confirm-max-reservations', $this->get_location_slug(), $this->get_timeslot() ) and $this->under_max_confirm_reservations() ) {
+			$post_status = 'confirmed';
+			$this->temp_confirmed_user = -2;
+		} elseif ( $rtb_controller->settings->get_setting( 'auto-confirm-max-seats', $this->get_location_slug(), $this->get_timeslot() ) and $this->under_max_confirm_seats() ) {
+			$post_status = 'confirmed';
+			$this->temp_confirmed_user = -3;
+		} else {
+			$post_status = 'pending';
+		}
+
+		$this->post_status = apply_filters( 'rtb_determine_booking_status', $post_status, $this );
+	}
+
+	/**
+	 * Get the location slug for this booking, if a location is set
+	 *
+	 * @since 2.7.0
+	 */
+	public function get_location_slug() {
+
+		if ( isset( $this->location_slug ) ) { return $this->location_slug; }
+
+		if ( empty( $this->location ) or ! term_exists( $this->location ) ) { $this->location_slug = false; }
+		else {
+
+			$location = get_term( $this->location );
+
+			$this->location_slug = $location->slug;
+		}
+
+		return $this->location_slug;
+	}
+
+	/**
+	 * Get the scheduling slot that this booking falls under
+	 *
+	 * @since 2.7.0
+	 */
+	public function get_timeslot() {
+
+		if ( ! isset( $this->timeslot ) ) {
+
+			$this->timeslot = rtb_get_timeslot( $this->date, $this->location );
+		}
+
+		return $this->timeslot;
 	}
 
 	/**
@@ -756,13 +1615,52 @@ class rtbBooking {
 	 * Insert post data for a new booking or update a booking
 	 * @since 0.0.1
 	 */
-	public function insert_post_data() {
+	public function insert_post_data( &$admission_lock = null ) {
+		global $rtb_controller;
+		if ( empty( $this->ID ) ) {
+			$errors_before = count( $this->validation_errors );
+			$rtb_controller->payment_manager->guard_unavailable_provider( $this );
+			if ( count( $this->validation_errors ) > $errors_before ) { return false; }
+		}
+		// Payment gateways and legacy integrations call this method directly.
+		// They must not bypass the same final inventory boundary used by forms.
+		if ( ! $admission_lock ) {
+			$scopes = array( rtbBookingAdmission::scope( $this->date, $this->location ) );
+			$original_revision = '';
+			if ( ! empty( $this->ID ) ) {
+				$original = new rtbBooking();
+				if ( ! $original->load_post( (int) $this->ID ) ) { return false; }
+				$original_revision = rtbBookingAdmission::revision( $original );
+				$scopes[] = rtbBookingAdmission::scope( $original->date, $original->location );
+			}
+			$locks = rtbBookingAdmission::acquire( $scopes );
+			if ( false === $locks ) { return false; }
+			try {
+				if ( $original_revision ) {
+					$reloaded = new rtbBooking();
+					if ( ! $reloaded->load_post( (int) $this->ID ) || ! hash_equals( $original_revision, rtbBookingAdmission::revision( $reloaded ) ) ) { return false; }
+				}
+				// A status-only change between consuming statuses does not claim
+				// additional inventory. Existing bookings must remain payable even
+				// after capacity is lowered or a table is retired.
+				$same_claim = isset( $reloaded ) && rtbBookingAdmission::consumes( $reloaded->post_status )
+					&& (string) $reloaded->date === (string) $this->date
+					&& (int) $reloaded->location === (int) $this->location
+					&& (int) $reloaded->party === (int) $this->party
+					&& wp_json_encode( $reloaded->table ) === wp_json_encode( $this->table );
+				if ( rtbBookingAdmission::consumes( $this->post_status ) && ! $same_claim && ! $this->passes_locked_admission_check() ) { return false; }
+				return $this->insert_post_data( $locks );
+			} finally {
+				rtbBookingAdmission::release( $locks );
+			}
+		}
 
 		$args = array(
 			'post_type'		=> RTB_BOOKING_POST_TYPE,
 			'post_title'	=> $this->name,
 			'post_content'	=> $this->message,
 			'post_date'		=> $this->date,
+			'post_date_gmt'	=> get_gmt_from_date( $this->date ), // fix for post_date_gmt not being set for some bookings
 			'post_status'	=> $this->post_status,
 		);
 
@@ -770,24 +1668,98 @@ class rtbBooking {
 			$args['ID'] = $this->ID;
 		}
 
+		// Add the ID of current user if booking status is confirmed for the first time
+		// Set user ID to -1, -2 or -3 if booking is automatically confirmed, depending
+		// on which rule auto-confirmed the booking
+		if ( $this->post_status == 'confirmed' and empty( $this->confirmed_user ) ) {
+			$this->confirmed_user = $this->temp_confirmed_user;
+		}
+
 		$args = apply_filters( 'rtb_insert_booking_data', $args, $this );
+		global $rtb_controller;
+		$has_location_taxonomy = ! empty( $rtb_controller->locations->post_type ) && taxonomy_exists( $rtb_controller->locations->location_taxonomy );
+		$updating = ! empty( $this->ID );
+		$prior_post = $updating ? get_post( (int) $this->ID ) : null;
+		$prior_terms = $updating && $has_location_taxonomy
+			? wp_get_object_terms( (int) $this->ID, $rtb_controller->locations->location_taxonomy, array( 'fields' => 'ids' ) ) : array();
+		if ( is_wp_error( $prior_terms ) ) { return false; }
 
 		// When updating a booking, we need to update the metadata first, so that
 		// notifications hooked to the status changes go out with the new metadata.
 		// If we're inserting a new booking, we have to insert it before we can
 		// add metadata, and the default notifications don't fire until it's all done.
 		if ( !empty( $this->ID ) ) {
+			if ( $admission_lock && ! rtbBookingAdmission::refresh( $admission_lock ) ) {
+				$this->validation_errors[] = array( 'field' => 'time', 'message' => esc_html__( 'Availability changed while this booking was being completed. Please try again.', 'restaurant-reservations' ) );
+				return false;
+			}
+			$had_meta = metadata_exists( 'post', $this->ID, 'rtb' );
+			$prior_meta = $had_meta ? get_post_meta( $this->ID, 'rtb', true ) : null;
 			$this->insert_post_meta();
-			$id = wp_insert_post( $args );
+			$id = wp_insert_post( $args, true );
+			if ( is_wp_error( $id ) || (int) $id <= 0 ) {
+				if ( $had_meta ) { update_post_meta( $this->ID, 'rtb', $prior_meta ); }
+				else { delete_post_meta( $this->ID, 'rtb' ); }
+				return false;
+			}
 		} else {
-			$id = wp_insert_post( $args );
+			if ( $admission_lock && ! rtbBookingAdmission::refresh( $admission_lock ) ) {
+				$this->validation_errors[] = array(
+					'field'   => 'time',
+					'message' => esc_html__( 'Availability changed while this booking was being completed. Please try again.', 'restaurant-reservations' ),
+				);
+
+				return false;
+			}
+
+			$id = wp_insert_post( $args, true );
+			if ( is_wp_error( $id ) ) {
+				$this->validation_errors[] = array( 'field' => 'date', 'message' => esc_html__( 'The booking could not be saved. Please try again.', 'restaurant-reservations' ) );
+				return false;
+			}
 			if ( $id && !is_wp_error( $id ) ) {
 				$this->ID = $id;
 				$this->insert_post_meta();
 			}
 		}
 
-		return !is_wp_error( $id ) && $id !== false;
+		if ( is_wp_error( $id ) || (int) $id <= 0 ) { return false; }
+		if ( $has_location_taxonomy ) {
+			$location_result = $rtb_controller->locations->save_booking_location( $this );
+			if ( is_wp_error( $location_result ) ) {
+				$this->validation_errors[] = array( 'field' => 'location', 'message' => esc_html__( 'The booking location could not be saved. Please try again.', 'restaurant-reservations' ) );
+				if ( $updating && $prior_post ) {
+					$notifications = isset( $rtb_controller->notifications ) ? $rtb_controller->notifications : null;
+					$prior_disabled = $notifications ? $notifications->notifications_disabled : null;
+					if ( $notifications ) { $notifications->notifications_disabled = true; }
+					try {
+						$restored_post = wp_update_post( array(
+							'ID' => (int) $id, 'post_title' => $prior_post->post_title,
+							'post_content' => $prior_post->post_content, 'post_date' => $prior_post->post_date,
+							'post_date_gmt' => $prior_post->post_date_gmt, 'post_status' => $prior_post->post_status,
+						), true );
+					} finally {
+						if ( $notifications ) { $notifications->notifications_disabled = $prior_disabled; }
+					}
+					if ( $had_meta ) { update_post_meta( $id, 'rtb', $prior_meta ); }
+					else { delete_post_meta( $id, 'rtb' ); }
+					$restored_terms = wp_set_object_terms( $id, array_map( 'intval', $prior_terms ), $rtb_controller->locations->location_taxonomy );
+					$meta_restored = $had_meta
+						? metadata_exists( 'post', $id, 'rtb' ) && get_post_meta( $id, 'rtb', true ) === $prior_meta
+						: ! metadata_exists( 'post', $id, 'rtb' );
+					$rolled_back = ! is_wp_error( $restored_post ) && (int) $restored_post > 0 && ! is_wp_error( $restored_terms ) && $meta_restored;
+				} else {
+					$rolled_back = (bool) wp_delete_post( (int) $id, true );
+					if ( $rolled_back ) { $this->ID = 0; }
+				}
+				if ( ! $rolled_back ) {
+					// Never describe a potentially committed booking as an ordinary failed insert.
+					wp_die( sprintf( esc_html__( 'Booking %d was saved, but its location could not be restored. Contact the site administrator before retrying.', 'restaurant-reservations' ), (int) $id ) );
+				}
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/**
@@ -797,16 +1769,23 @@ class rtbBooking {
 	public function insert_post_meta() {
 
 		$meta = array(
-			'party' => $this->party,
-			'email' => $this->email,
-			'phone' => $this->phone,
-			'ip'  => $this->ip,
+			'party'             => $this->party,
+			'email'             => $this->email,
+			'phone'             => $this->phone,
+			'cancellation_code' => $this->cancellation_code,
+			'staff_walk_in' => $this->staff_walk_in ? 1 : 0,
 		);
 
+		if ( !empty( $this->ip ) ) {
+			$meta['ip'] = $this->ip;
+		}
+
 		if ( empty( $this->date_submission ) ) {
-			$meta['date_submission'] = current_time( 'timestamp' );
+			$meta['date_submission'] = (new DateTime( 'now', wp_timezone() ))->format( 'U' );
 		} else {
-			$meta['date_submission'] = $this->date_submission;
+			$meta['date_submission'] = $this->date_submission instanceof DateTime
+				? $this->date_submission->format('U')
+				: $this->date_submission;
 		}
 
 		if ( !empty( $this->consent_acquired ) ) {
@@ -817,6 +1796,26 @@ class rtbBooking {
 			$meta['logs'] = $this->logs;
 		}
 
+		if ( !empty( $this->confirmed_user ) ) {
+			$meta['confirmed_user'] = $this->confirmed_user;
+		}
+
+		if ( !empty( $this->table ) ) {
+			$meta['table'] = $this->table;
+		}
+
+		if ( !empty( $this->deposit ) ) {
+			$meta['deposit'] = $this->deposit;
+		}
+
+		if ( !empty( $this->payment_failure_message ) ) {
+			$meta['payment_failure_message'] = $this->payment_failure_message;
+		}
+
+		if ( !empty( $this->receipt_id ) ) {
+			$meta['receipt_id'] = $this->receipt_id;
+		}
+
 		if ( !empty( $this->reminder_sent ) ) {
 			$meta['reminder_sent'] = $this->reminder_sent;
 		}
@@ -825,9 +1824,108 @@ class rtbBooking {
 			$meta['late_arrival_sent'] = $this->late_arrival_sent;
 		}
 
+		if ( !empty( $this->post_reservation_follow_up_sent ) ) {
+			$meta['post_reservation_follow_up_sent'] = $this->post_reservation_follow_up_sent;
+		}
+
+		if ( !empty( $this->reservation_notifications ) and is_array( $this->reservation_notifications ) ) {
+			$meta['reservation_notifications'] = $this->reservation_notifications;
+		}
+
 		$meta = apply_filters( 'rtb_insert_booking_metadata', $meta, $this );
+		// Preserve the original embedded evidence; do not copy the separate
+		// store back here or rewrite history from a stale booking object.
+		$previous = get_post_meta( $this->ID, 'rtb', true );
+		if ( is_array( $previous ) && isset( $previous['notification_diagnostics'] ) ) {
+			$meta['notification_diagnostics'] = $previous['notification_diagnostics'];
+		}
+		if ( is_array( $previous ) && array_key_exists( 'mc_optin', $previous ) && ! array_key_exists( 'mc_optin', $meta ) ) {
+			$meta['mc_optin'] = $previous['mc_optin'];
+		}
 
 		return update_post_meta( $this->ID, 'rtb', $meta );
+	}
+
+	public function payment_paid( $provider = '' )
+	{
+		$admission_lock = null;
+		return $this->payment_paid_locked( $provider, $admission_lock );
+	}
+
+	/** Reuse an already-owned inventory lock after the provider result was checked. */
+	public function payment_paid_locked( $provider, &$admission_lock )
+	{
+		if ( empty( $this->ID ) ) { return false; }
+		$this->determine_status( true );
+		$saved = $this->insert_post_data( $admission_lock );
+		$persisted = new rtbBooking();
+		$verified = $saved && $persisted->load_post( (int) $this->ID )
+			&& $persisted->post_status === $this->post_status
+			&& (string) $persisted->receipt_id === (string) $this->receipt_id
+			&& (float) $persisted->deposit === (float) $this->deposit;
+		if ( ! $verified ) {
+			// Provider payment has already succeeded. Keep a separate durable
+			// reference for reconciliation even when the booking meta write fails.
+			$this->record_payment_reconciliation( $provider );
+			return false;
+		}
+		$marker = get_option( 'rtb-payment-reconciliation-' . (int) $this->ID );
+		if ( ! is_array( $marker ) || ( (string) ( $marker['receipt_id'] ?? '' ) === (string) $this->receipt_id && empty( $marker['additional'] ) ) ) {
+			delete_option( 'rtb-payment-reconciliation-' . (int) $this->ID );
+		}
+		delete_option( rtbPaymentAttempt::ledger_name( $this->ID, $provider, (string) $this->receipt_id ) );
+		do_action( 'rtb_booking_paid', $this );
+		return true;
+	}
+
+	public function record_payment_reconciliation( $provider = '' ) {
+		if ( empty( $this->ID ) ) { return false; }
+		$transaction = array( 'provider' => (string) $provider, 'receipt_id' => (string) $this->receipt_id, 'deposit' => (float) $this->deposit, 'recorded_at' => time() );
+		if ( is_string( $this->payment_currency ) && preg_match( '/^[a-z]{3}$/D', strtolower( $this->payment_currency ) ) ) { $transaction['currency'] = strtolower( $this->payment_currency ); }
+		$ledger_name = rtbPaymentAttempt::ledger_name( $this->ID, $provider, (string) $this->receipt_id );
+		$ledger_saved = add_option( $ledger_name, $transaction, '', false );
+		$existing_transaction = get_option( $ledger_name );
+		if ( ! $ledger_saved && ( ! is_array( $existing_transaction ) || (string) ( $existing_transaction['receipt_id'] ?? '' ) !== (string) $this->receipt_id
+			|| (string) ( $existing_transaction['provider'] ?? '' ) !== (string) $provider ) ) { return false; }
+		$locks = rtbPaymentAttempt::acquire( $this->ID );
+		if ( false === $locks ) { return true; } // The per-transaction ledger remains durable and admin-visible.
+		try {
+			$name = 'rtb-payment-reconciliation-' . (int) $this->ID;
+			$marker = get_option( $name, array() );
+			if ( ! is_array( $marker ) || ! $marker ) {
+				$marker = $transaction;
+			} elseif ( (string) ( $marker['receipt_id'] ?? '' ) !== (string) $this->receipt_id || (string) ( $marker['provider'] ?? '' ) !== (string) $provider ) {
+				$additional = is_array( $marker['additional'] ?? null ) ? $marker['additional'] : array();
+				$key = hash( 'sha256', $provider . ':' . (string) $this->receipt_id );
+				$additional[ $key ] = $transaction;
+				$marker['additional'] = $additional;
+			}
+			update_option( $name, $marker, false );
+			return get_option( $name ) === $marker;
+		} finally { rtbPaymentAttempt::release( $locks ); }
+	}
+
+	public function payment_failed( $message = '' )
+	{
+		$this->post_status = 'payment_failed';
+		$this->payment_failure_message = $message;
+
+		return $this->insert_post_data();
+	}
+
+	function is_conditional_deposit_enabled() {
+		global $rtb_controller;
+		return in_array( $rtb_controller->settings->get_setting( 'rtb-deposit-applicable' ), ['time_based', 'size_based'] );
+	}
+
+	function is_time_based_deposit_enabled() {
+		global $rtb_controller;
+		return 'time_based' === $rtb_controller->settings->get_setting( 'rtb-deposit-applicable' );
+	}
+
+	function is_size_based_deposit_enabled() {
+		global $rtb_controller;
+		return 'size_based' === $rtb_controller->settings->get_setting( 'rtb-deposit-applicable' );
 	}
 
 }

@@ -74,9 +74,10 @@ if ( ! class_exists( 'rtbMultipleLocations', false ) ) {
 			add_action( 'save_post_' . $this->post_type,              array( $this, 'save_location' ), 10, 3 );
 			add_action( 'before_delete_post',                         array( $this, 'delete_location' ) );
 			add_action( 'rtb_booking_form_fields',                    array( $this, 'add_location_field' ), 10, 3 );
-			add_action( 'rtb_validate_booking_submission',            array( $this, 'validate_location' ) );
-			add_action( 'rtb_insert_booking',                         array( $this, 'save_booking_location' ) );
-			add_action( 'rtb_update_booking',                         array( $this, 'save_booking_location' ) );
+			add_action( 'rtb_view_bookings_form_filters',             array( $this, 'add_view_bookings_location_field' ) );
+			add_action( 'rtb_pre_validate_booking_submission',        array( $this, 'validate_location' ) );
+			// Booking location is persisted by insert_post_data() while its
+			// destination admission lock is still held.
 			add_action( 'rtb_booking_load_post_data',                 array( $this, 'load_booking_location' ), 10, 2 );
 			add_filter( 'rtb_query_args',                             array( $this, 'modify_query' ), 10, 2 );
 			add_filter( 'rtb_bookings_all_table_columns',             array( $this, 'add_location_column' ) );
@@ -90,6 +91,9 @@ if ( ! class_exists( 'rtbMultipleLocations', false ) ) {
 			add_filter( 'rtb_notification_template_tags',             array( $this, 'notification_template_tags' ), 10, 2 );
 			add_filter( 'rtb_notification_template_tag_descriptions', array( $this, 'notification_template_tag_descriptions' ) );
 			add_action( 'admin_init',                                 array( $this, 'fix_autodraft_term_error' ) );
+			add_action( 'admin_init',                                 array( $this, 'remove_location_select_setting' ) );
+			add_filter( 'rtb_booking_form_init',                      array( $this, 'pass_location_data_to_js' ) );
+			add_filter( 'rtb-payment-summary-data',                   array( $this, 'add_payment_summary' ), 10, 2);
 		}
 
 		/**
@@ -266,6 +270,7 @@ if ( ! class_exists( 'rtbMultipleLocations', false ) ) {
 		 * @since 1.6
 		 */
 		public function add_location_field( $fields, $request = null, $args = array() ) {
+			global $rtb_controller;
 
 			// If the location is specified, don't add a field.
 			// A hidden field is added automatically in rtb_print_booking_form()
@@ -301,12 +306,13 @@ if ( ! class_exists( 'rtbMultipleLocations', false ) ) {
 			$placement = array_merge(
 				array(
 					'location' => array(
-						'title'			=> __( 'Location', 'restaurant-reservations' ),
+						'title'			=> esc_html( $rtb_controller->settings->get_setting( 'label-location'  ) ),
 						'request_input'	=> empty( $request->location ) ? '' : $request->location,
 						'callback'		=> 'rtb_print_form_select_field',
 						'callback_args'	=> array(
 							'options'	=> $this->get_location_options(),
 						),
+						'empty_option'	=> true,
 						'required'		=> true,
 					)
 				),
@@ -314,6 +320,31 @@ if ( ! class_exists( 'rtbMultipleLocations', false ) ) {
 			);
 
 			return $fields;
+		}
+
+		public function add_view_bookings_location_field( $args ) {
+
+			$locations = $this->get_location_options();
+
+			$selected_location = ! empty( $args['location'] ) ? $args['location'] : '';
+
+			?>
+
+			<select class='rtb-view-bookings-form-location-selector'>
+
+				<option value=''><?php _e( 'All Locations', 'restaurant-reservations' ); ?></option>
+
+				<?php foreach ( $locations as $term_id => $term_name ) { ?>
+
+					<option value='<?php echo esc_attr( $term_id ); ?>' <?php echo ( $term_id == $selected_location ? 'selected' : '' ); ?>>
+						<?php echo esc_html( $term_name ); ?>
+					</option>
+
+				<?php } ?>
+
+			</select>
+
+			<?php
 		}
 
 		/**
@@ -335,6 +366,9 @@ if ( ! class_exists( 'rtbMultipleLocations', false ) ) {
 
 			$options = array();
 			foreach( $terms as $term ) {
+
+				if ( ! is_object( $term ) ) { continue; }
+				
 				$archived = get_term_meta( $term->term_id, 'rtb_location_removed', true );
 				if ( !$active_only || !$archived ) {
 					$options[$term->term_id] = $term->name;
@@ -375,9 +409,7 @@ if ( ! class_exists( 'rtbMultipleLocations', false ) ) {
 		 */
 		public function save_booking_location( $booking ) {
 
-			if ( !empty( $booking->location ) ) {
-				wp_set_object_terms( $booking->ID, $booking->location, $this->location_taxonomy );
-			}
+			return wp_set_object_terms( $booking->ID, empty( $booking->location ) ? array() : array( (int) $booking->location ), $this->location_taxonomy );
 		}
 
 		/**
@@ -525,7 +557,7 @@ if ( ! class_exists( 'rtbMultipleLocations', false ) ) {
 			if ( $term_id ) {
 				$reply_to_name = get_term_meta( $term_id, 'rtb_reply_to_name', true );
 				$reply_to_address = get_term_meta( $term_id, 'rtb_reply_to_address', true );
-				if ( $admin_email_option ) {
+				if ( $admin_email_option or $rtb_controller->permissions->check_permission( 'advanced' ) ) {
 					$notification_email = get_term_meta( $term_id, 'rtb_admin_email_address', true );
 				}
 			}
@@ -563,7 +595,7 @@ if ( ! class_exists( 'rtbMultipleLocations', false ) ) {
 					</p>
 			</div>
 
-			<?php if ( $admin_email_option ) : ?>
+			<?php if ( $admin_email_option or $rtb_controller->permissions->check_permission( 'advanced' ) ) : ?>
 				<div class="rtb-location-meta-input rtb-location-meta-admin-email">
 						<label for="rtb_admin_email_address">
 							<?php esc_html_e( 'Admin Notification Email Address', 'restaurant-reservations' ); ?>
@@ -666,8 +698,14 @@ if ( ! class_exists( 'rtbMultipleLocations', false ) ) {
 			$term = empty( $notification->booking->location ) ? null : get_term( $notification->booking->location, $this->location_taxonomy );
 			$location_name = is_null( $term ) || is_wp_error( $term ) ? '' : $term->name;
 
+			$table_number = empty( $notification->booking->table ) ? '' : $notification->booking->table;
+			$table_number = is_array($table_number) ? implode(',', $table_number ) : $table_number;
+
 			return array_merge(
-				array( '{location}' => $location_name ),
+				array(
+					'{location}' => $location_name,
+					'{table}' => $table_number,
+				),
 				$template_tags
 			);
 		}
@@ -750,6 +788,131 @@ if ( ! class_exists( 'rtbMultipleLocations', false ) ) {
 			}
 
 			update_option( 'rtb_autodraft_terms_fixed', true );
+		}
+
+		/**
+		 * Blank out the location setting, so that it's always set to 'Global'
+		 * on page load, except for immediately after saving a setting.
+		 *
+		 * @since 2.3.6
+		 */
+		public function remove_location_select_setting() {
+			global $rtb_controller;
+
+			$rtb_controller->settings->set_setting( 'location-select', null );
+
+			$rtb_controller->settings->save_settings();
+		}
+
+		/**
+		 * Returns true if locations have been created, false otherwise
+		 *
+		 * @since 2.3.6
+		 */
+		public function do_locations_exist() {
+
+			$args = array(
+				'taxonomy'   => $this->location_taxonomy,
+				'hide_empty' => false,
+			);
+
+			$terms = get_terms( $args );
+
+			return ( ! empty( $terms ) and ! is_wp_error( $terms ) );
+		}
+
+		function pass_location_data_to_js( $shortcode_arg ) {
+			global $rtb_controller;
+
+			$is_location_specific_shortcode = false;
+
+			$locations = [
+				// false means no slug
+				'global' => false
+			];
+
+			// Specific location
+			$location_term = ! empty( $shortcode_arg['location'] ) ? get_term( $shortcode_arg['location'] ) : false;
+			if( $location_term and ! is_wp_error( $location_term ) ) {
+				$locations[$location_term->term_id] = $location_term->slug;
+
+				$is_location_specific_shortcode = true;
+			}
+			// All locations
+			else {
+				$terms = get_terms(
+					array(
+						'taxonomy'   => $this->location_taxonomy,
+						'hide_empty' => false,
+					)
+				);
+
+				$options = array();
+				foreach( $terms as $term ) {
+					$archived = get_term_meta( $term->term_id, 'rtb_location_removed', true );
+					if ( ! $archived ) {
+						$locations[$term->term_id] = $term->slug;
+					}
+				}
+			}
+
+			$data = [];
+			foreach ($locations as $idx => $slug) {
+				$data[$idx]['disable_dates'] = rtb_get_datepicker_rules( $slug );
+				$data[$idx]['schedule_open'] = $rtb_controller->settings->get_setting( 'schedule-open', $slug );
+				$data[$idx]['schedule_closed'] = $rtb_controller->settings->get_setting( 'schedule-closed', $slug );
+				$data[$idx]['enable_max_reservations'] = is_admin() && current_user_can( 'manage_bookings' ) ? false : $rtb_controller->settings->get_setting( 'rtb-enable-max-tables', $slug );
+				$data[$idx]['max_people'] = is_admin() && current_user_can( 'manage_bookings' ) ? 100 : $rtb_controller->settings->get_setting( 'rtb-max-people-count', $slug );
+				$data[$idx]['party_options'] = $rtb_controller->settings->get_form_party_options( 'global' === $idx ? 0 : $idx );
+				$data[$idx]['allow_past'] = is_admin() && current_user_can( 'manage_bookings' );
+				
+				// Also override initial instance of rtb_pickadate to apply location data
+				if( $is_location_specific_shortcode ) {
+					add_filter( 'rtb_pickadate_args', function( $variable_list ) use ( $data, $idx ) {
+
+						return array_merge( $variable_list, $data[$idx] );
+					});
+				}
+			}
+
+			wp_localize_script(
+				'rtb-booking-form',
+				'rtb_location_data',
+				apply_filters(
+					'rtb_location_data',
+					$data
+				)
+			);
+
+			return $shortcode_arg;
+		}
+
+		/**
+		 * Add location information in Payment Summary list on checkout
+		 * @param array $summary_data      [label -> data] list
+		 * @param rtbBooking $booking      current booking
+		 */
+		public function add_payment_summary( $summary_data, $booking ) {
+			global $rtb_controller;
+
+			if ( property_exists( $booking, 'location' ) && ! empty( $booking->location ) ) {
+				
+				$loc_term = get_term( $booking->location, $rtb_controller->locations->location_taxonomy, OBJECT );
+				
+				if ( ! $loc_term || is_a( $loc_term, 'WP_Error' ) ) {
+
+					unset( $summary_data['location'] );
+				}
+				else {
+
+					$summary_data['location'] = array(
+						'label'	=> $rtb_controller->settings->get_setting( 'label-location' ),
+						'value' => $loc_term->name,
+					);
+				}
+			}
+
+			return $summary_data;
 		}
 	}
 }

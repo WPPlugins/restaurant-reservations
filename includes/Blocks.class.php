@@ -13,7 +13,10 @@ class rtbBlocks {
 	 * Add hooks
 	 */
 	public function __construct() {
+
 		add_action( 'init', array( $this, 'register' ) );
+
+		add_filter( 'block_categories_all', array( $this, 'add_block_category' ) );
 	}
 
 	/**
@@ -79,5 +82,18 @@ class rtbBlocks {
 			'before'
 		);
 	}
+
+	/**
+	 * Create a new category of blocks to hold our block
+	 */
+	public function add_block_category( $categories ) {
+		
+		$categories[] = array(
+			'slug'  => 'rtb-blocks',
+			'title' => __( 'Five Star Restaurant Reservations', 'restaurant-reservations' ),
+		);
+
+		return $categories;
+	}	
 }
 } // endif

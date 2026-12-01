@@ -19,7 +19,7 @@
  * @package Simple Admin Pages
  */
 
-class sapAdminPageSettingCheckbox_2_2_0 extends sapAdminPageSetting_2_2_0 {
+class sapAdminPageSettingCheckbox_2_7_4_rtb extends sapAdminPageSetting_2_7_4_rtb {
 
 	//public $sanitize_callback = 'sanitize_text_field';
 
@@ -30,16 +30,17 @@ class sapAdminPageSettingCheckbox_2_2_0 extends sapAdminPageSetting_2_2_0 {
 	public function display_setting() {
 	
 		$input_name = $this->get_input_name();
-		$values = (is_array($this->value) ? $this->value : array());
+
+		$values = is_array( $this->value ) ? $this->value : array();
+		$values = ! empty( $values ) ? $values : $this->get_default_setting( $values );
 
 		?>
-		<fieldset>
-			<?php foreach ( $this->options as $id => $title  ) : ?>
-				<label title="<?php echo $title; ?>" class="rtb-admin-input-container">
-					<input type="checkbox" name="<?php echo $input_name; ?>[]" id="<?php echo $input_name . "-" . $id; ?>" value="<?php echo $id; ?>" <?php echo ( in_array($id, $values) ?  'checked="checked"' : '' ) ?> <?php echo ( $this->disabled ? 'disabled' : ''); ?> />
-					<span class='rtb-admin-checkbox'></span> <span><?php echo $title; ?></span>
+		<fieldset <?php echo ( isset( $this->columns ) ? 'class="sap-setting-columns-' . esc_attr( $this->columns ) . '"' : '' ); ?> <?php $this->print_conditional_data(); ?> <?php $this->print_setting_type_data(); ?>>
+			<?php foreach ( $this->options as $id => $title  ) : ?> 
+				<label title="<?php echo ( strpos( $title, '<' ) === false ? esc_attr( $title ) : ''); ?>" class="sap-admin-input-container">
+					<input type="checkbox" name="<?php echo esc_attr( $input_name ); ?>[]" id="<?php echo esc_attr( $input_name . "-" . $id ); ?>" value="<?php echo esc_attr( $id ); ?>" <?php echo ( in_array($id, $values) ?  'checked="checked"' : '' ) ?> <?php echo ( $this->disabled ? 'disabled' : ''); ?> />
+					<span class='sap-admin-checkbox'></span> <span><?php echo esc_html( $title ); ?></span>
 				</label>
-				<br />
 			<?php endforeach; ?>
 			<?php $this->display_disabled(); ?>
 		</fieldset>
@@ -47,6 +48,22 @@ class sapAdminPageSettingCheckbox_2_2_0 extends sapAdminPageSetting_2_2_0 {
 
 		$this->display_description();
 
+	}
+
+	public function sanitize_callback_wrapper( $values ) {
+
+		return is_array( $values ) ? array_map( $this->sanitize_callback, $values ) : array();
+	}
+
+	/**
+	 * Escape the value to display it safely HTML textarea fields
+	 */
+	public function esc_value( $values ) {
+
+		$return = is_array( $values ) ? array_map( 'esc_attr', $values ) : $values;
+		$return = is_string( $return ) ? esc_attr( $return ) : $return;
+
+		return $return;
 	}
 
 }

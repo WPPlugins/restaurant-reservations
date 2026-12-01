@@ -17,7 +17,7 @@
  * @package Simple Admin Pages
  */
 
-class sapAdminPageSettingSelectPost_2_2_0 extends sapAdminPageSetting_2_2_0 {
+class sapAdminPageSettingSelectPost_2_7_4_rtb extends sapAdminPageSetting_2_7_4_rtb {
 
 	public $sanitize_callback = 'intval';
 
@@ -40,7 +40,9 @@ class sapAdminPageSettingSelectPost_2_2_0 extends sapAdminPageSetting_2_2_0 {
 
 		?>
 
-			<select name="<?php echo $this->get_input_name(); ?>" id="<?php echo $this->get_input_name(); ?>" <?php echo ( $this->disabled ? 'disabled' : ''); ?>>
+		<fieldset <?php $this->print_conditional_data(); ?> <?php $this->print_setting_type_data(); ?>>
+
+			<select name="<?php echo esc_attr( $this->get_input_name() ); ?>" id="<?php echo esc_attr( $this->get_input_name() ); ?>" <?php echo ( $this->disabled ? 'disabled' : ''); ?>>
 
 				<?php if ( $this->blank_option === true ) : ?>
 					<option></option>
@@ -53,6 +55,8 @@ class sapAdminPageSettingSelectPost_2_2_0 extends sapAdminPageSetting_2_2_0 {
 			</select>
 
 			<?php $this->display_disabled(); ?>	
+
+		</fieldset>
 
 		<?php
 

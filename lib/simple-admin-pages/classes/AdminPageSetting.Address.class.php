@@ -7,7 +7,7 @@
  * @package Simple Admin Pages
  */
 
-class sapAdminPageSettingAddress_2_2_0 extends sapAdminPageSetting_2_2_0 {
+class sapAdminPageSettingAddress_2_7_4_rtb extends sapAdminPageSetting_2_7_4_rtb {
 
 	/*
 	 * Size of this textarea
@@ -37,7 +37,7 @@ class sapAdminPageSettingAddress_2_2_0 extends sapAdminPageSetting_2_2_0 {
 		'sap-address' => array(
 			'path'			=> 'js/address.js',
 			'dependencies'	=> array( 'jquery' ),
-			'version'		=> '2.1.1',
+			'version'		=> SAP_VERSION,
 			'footer'		=> true,
 		),
 	);
@@ -124,31 +124,33 @@ class sapAdminPageSettingAddress_2_2_0 extends sapAdminPageSetting_2_2_0 {
 
 		?>
 
-		<div class="sap-address" id="<?php echo $this->id; ?>">
-			<textarea name="<?php echo $this->get_input_name(); ?>[text]" id="<?php echo $this->get_input_name(); ?>" class="<?php echo $this->size; ?>-text"<?php echo !empty( $this->placeholder ) ? ' placeholder="' . esc_attr( $this->placeholder ) . '"' : ''; ?> <?php echo ( $this->disabled ? 'disabled' : ''); ?>><?php echo $this->value['text']; ?></textarea>
-			<p class="sap-map-coords-wrapper">
-				<span class="dashicons dashicons-location-alt"></span>
-				<span class="sap-map-coords">
-				<?php if ( empty( $this->value['lat'] ) || empty( $this->value['lon'] ) ) : ?>
-					<?php echo $this->strings['no-setting']; ?>
-				<?php else : ?>
-					<?php echo $this->value['lat'] . $this->strings['sep-lat-lon'] . $this->value['lon']; ?>
-					<a href="//maps.google.com/maps?q=<?php echo esc_attr( $this->value['lat'] ) . ',' . esc_attr( $this->value['lon'] ); ?>" class="sap-view-coords" target="_blank"><?php echo $this->strings['view']; ?></a>
-				<?php endif; ?>
-				</span>
-			</p>
-			<p class="sap-coords-action-wrapper">
-				<a href="#" class="sap-get-coords">
-					<?php echo $this->strings['retrieve']; ?>
-				</a>
-				<?php echo $this->strings['sep-action-links']; ?>
-				<a href="#" class="sap-remove-coords">
-					<?php echo $this->strings['remove']; ?>
-				</a>
-			</p>
-			<input type="hidden" class="lat" name="<?php echo $this->get_input_name(); ?>[lat]" value="<?php echo $this->value['lat']; ?>">
-			<input type="hidden" class="lon" name="<?php echo $this->get_input_name(); ?>[lon]" value="<?php echo $this->value['lon']; ?>">
-		</div>
+		<fieldset <?php $this->print_conditional_data(); ?> <?php $this->print_setting_type_data(); ?>>
+			<div class="sap-address" id="<?php echo esc_attr( $this->id ); ?>">
+				<textarea name="<?php echo esc_attr( $this->get_input_name() ); ?>[text]" id="<?php echo esc_attr( $this->get_input_name() ); ?>" class="<?php echo esc_attr( $this->size ); ?>-text"<?php echo !empty( $this->placeholder ) ? ' placeholder="' . esc_attr( $this->placeholder ) . '"' : ''; ?> <?php echo ( $this->disabled ? 'disabled' : ''); ?>><?php echo esc_textarea( $this->value['text'] ); ?></textarea>
+				<p class="sap-map-coords-wrapper">
+					<span class="dashicons dashicons-location-alt"></span>
+					<span class="sap-map-coords">
+					<?php if ( empty( $this->value['lat'] ) || empty( $this->value['lon'] ) ) : ?>
+						<?php echo esc_html( $this->strings['no-setting'] ); ?>
+					<?php else : ?>
+						<?php echo esc_html( $this->value['lat'] . $this->strings['sep-lat-lon'] . $this->value['lon'] ); ?>
+						<a href="//maps.google.com/maps?q=<?php echo esc_attr( $this->value['lat'] ) . ',' . esc_attr( $this->value['lon'] ); ?>" class="sap-view-coords" target="_blank"><?php echo esc_html( $this->strings['view'] ); ?></a>
+					<?php endif; ?>
+					</span>
+				</p>
+				<p class="sap-coords-action-wrapper">
+					<a href="#" class="sap-get-coords">
+						<?php echo esc_html( $this->strings['retrieve'] ); ?>
+					</a>
+					<?php echo wp_kses_post( $this->strings['sep-action-links'] ); ?>
+					<a href="#" class="sap-remove-coords">
+						<?php echo esc_html( $this->strings['remove'] ); ?>
+					</a>
+				</p>
+				<input type="hidden" class="lat" name="<?php echo esc_attr( $this->get_input_name() ); ?>[lat]" value="<?php echo esc_attr( $this->value['lat'] ); ?>">
+				<input type="hidden" class="lon" name="<?php echo esc_attr( $this->get_input_name() ); ?>[lon]" value="<?php echo esc_attr( $this->value['lon'] ); ?>">
+			</div>
+		</fieldset>
 
 		<?php
 	}
